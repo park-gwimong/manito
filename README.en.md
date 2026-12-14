@@ -1,4 +1,4 @@
-# Manito (manito-web)
+# Manito (manito)
 
 [한국어](README.md) | **English**
 
@@ -33,8 +33,8 @@ Next.js 16 (App Router, Server Actions), React 19, Tailwind CSS 4, PostgreSQL 16
 You only need Node.js 24 and Yarn 1.x — no Docker or PostgreSQL.
 
 ```bash
-git clone https://github.com/park-gwimong/manito-web.git
-cd manito-web
+git clone https://github.com/park-gwimong/manito.git
+cd manito
 yarn install
 yarn dev
 ```
@@ -52,18 +52,20 @@ yarn build && yarn tsc --noEmit
 One Linux server with Docker and a domain is enough. The app **must be served over HTTPS**, because session cookies are `secure` in production.
 
 ```bash
-git clone https://github.com/park-gwimong/manito-web.git && cd manito-web
+git clone https://github.com/park-gwimong/manito.git && cd manito
 cp .env.example .env    # set SESSION_SECRET, POSTGRES_PASSWORD and ADMIN_PASSWORD to new random values
 docker compose up -d --build
 ```
 
 The app applies database migrations on startup and listens only on `127.0.0.1:3000`; put a reverse proxy such as Caddy in front of it. See the [Korean README](README.md#배포) for environment variables, updates, backups and the optional GitHub Actions deploy workflow.
 
+> **The repository was renamed from `manito-web` to `manito`.** On a server cloned under the old name, run `git remote set-url origin https://github.com/park-gwimong/manito.git`, but **do not rename the server's `manito-web` folder**: Compose names the database volume after the folder (`manito-web_pgdata`), so a new folder name starts an empty database. If you must rename it, add `COMPOSE_PROJECT_NAME=manito-web` to `.env`.
+
 ## Contributing and security
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) (Korean). Discussion in English is fine. The most important rule: **assignments and confirmations must never leak before the reveal** — not through the UI, response data, error messages, or the timing of score changes.
 
-Please report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/park-gwimong/manito-web/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md).
+Please report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/park-gwimong/manito/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md).
 
 ## License
 

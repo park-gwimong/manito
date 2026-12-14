@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "사용 설명서" };
 // 설명서는 저장소의 docs/USER_GUIDE.md 하나만 고치면 된다. 빌드할 때 한 번 읽어 정적 화면으로 만든다.
 export const dynamic = "force-static";
 
-const README_URL = "https://github.com/park-gwimong/manito-web#readme";
+const README_URL = "https://github.com/park-gwimong/manito#readme";
 
 /** GitHub가 제목에 붙이는 것과 같은 규칙의 앵커. 문서 안의 `#링크`가 그대로 동작하게 한다. */
 function slug(text: string): string {

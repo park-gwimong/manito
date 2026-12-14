@@ -7,7 +7,7 @@
 Node.js 24와 Yarn 1이 필요합니다. 별도 DB 없이 바로 실행됩니다(개발 서버는 내장 DB를 씁니다).
 
 ```bash
-git clone https://github.com/park-gwimong/manito-web.git && cd manito-web
+git clone https://github.com/park-gwimong/manito.git && cd manito
 yarn install
 yarn dev
 ```

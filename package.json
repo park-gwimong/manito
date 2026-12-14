@@ -6,7 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/park-gwimong/manito-web.git"
+    "url": "git+https://github.com/park-gwimong/manito.git"
   },
   "engines": {
     "node": ">=24"
