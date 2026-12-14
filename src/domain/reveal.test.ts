@@ -223,7 +223,7 @@ test("awards: 부문마다 한 명, 아무도 해당 없으면 빈 배열", asyn
     .select()
     .from(missionDeliveries)
     .where(eq(missionDeliveries.participantId, members[3].id));
-  await completeMission(db, members[3].id, delivery.id, during);
+  await completeMission(db, members[3].id, delivery.id, delivery.deliveredAt);
   await advanceEvent(db, event.id, closedAt);
   await startPresentation(db, members[0].id, closedAt);
 

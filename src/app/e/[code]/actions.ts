@@ -30,7 +30,7 @@ import { changeEndsAt, closeNow, startNow } from "@/domain/lifecycle";
 import { removeSubscription, saveSubscription } from "@/domain/notifications";
 import { flushNotifications } from "@/lib/push";
 import { DomainError } from "@/domain/errors";
-import { DEFAULT_MISSION_HOUR, type MissionMode } from "@/domain/mission-plan";
+import { daysFromList, DEFAULT_MISSION_HOUR, type MissionMode } from "@/domain/mission-plan";
 import { runAction, str, type ActionResult } from "@/lib/action";
 import { parseKstInput } from "@/lib/format";
 import { requireEvent, requireMe, requireMember, setSession } from "@/lib/viewer";
@@ -183,6 +183,8 @@ export async function updateSettingsAction(code: string, formData: FormData): Pr
         missionMode: str(formData.get("missionMode")) as MissionMode,
         // custom에서는 도착 시각 칸이 없으므로 기본값을 쓴다.
         missionHour: formData.get("missionHour") === null ? DEFAULT_MISSION_HOUR : Number(str(formData.get("missionHour"))),
+        // 요일 체크박스. 하나도 고르지 않으면 0이 되어 검증에서 막힌다.
+        missionDays: daysFromList(formData.getAll("missionDays").map((v) => Number(str(v)))),
       },
       new Date(),
     );

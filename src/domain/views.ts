@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { MIN_PARTICIPANTS } from "./constants";
 import { getTargetOf } from "./lifecycle";
+import { isMissionOpen } from "./missions";
 import { kstDayKey, liveLines, temperature, type ScoreLine } from "./scoring";
 
 export type FeedItem = {
@@ -41,7 +42,15 @@ export type Duty = {
   /** 진행 중에 참가자가 빠져 대상이 바뀌었는지. */
   reassigned: boolean;
   /** `options`가 있으면 그중 하나를 골라서 하는 미션이다. 고르기 전에는 `body`가 null. */
-  missions: { id: string; body: string | null; options: string[] | null; deliveredAt: Date; completed: boolean }[];
+  missions: {
+    id: string;
+    body: string | null;
+    options: string[] | null;
+    deliveredAt: Date;
+    completed: boolean;
+    /** 도착한 날이 지나 더는 할 수 없는 미션(완료하지 않은 것만). */
+    expired: boolean;
+  }[];
   targetRecords: FeedItem[];
   secretDeeds: { id: string; body: string; createdAt: Date }[];
 };
@@ -186,12 +195,12 @@ export async function getFeed(db: Db, eventId: string, viewerId: string): Promis
  * `내 임무` 메뉴에 붙이는 숫자: 아직 완료하지 않은 미션 + 아직 답하지 않은 대상의 기록.
  * 숫자만 돌려주므로 화면에 보여도 대상이 누구인지는 드러나지 않는다.
  */
-export async function getDutyBadge(db: Db, eventId: string, viewerId: string): Promise<number> {
+export async function getDutyBadge(db: Db, eventId: string, viewerId: string, now: Date): Promise<number> {
   const target = await getTargetOf(db, viewerId);
   if (!target) return 0;
   const [missionRows, recordRows] = await Promise.all([
     db
-      .select({ id: missionDeliveries.id })
+      .select({ deliveredAt: missionDeliveries.deliveredAt })
       .from(missionDeliveries)
       .where(
         and(
@@ -206,10 +215,11 @@ export async function getDutyBadge(db: Db, eventId: string, viewerId: string): P
       .leftJoin(verdicts, eq(verdicts.recordId, records.id))
       .where(and(eq(records.eventId, eventId), eq(records.authorId, target.id))),
   ]);
-  return missionRows.length + recordRows.filter((r) => r.verdict === null).length;
+  const openMissions = missionRows.filter((m) => isMissionOpen(m.deliveredAt, now)).length;
+  return openMissions + recordRows.filter((r) => r.verdict === null).length;
 }
 
-export async function getDuty(db: Db, eventId: string, viewerId: string): Promise<Duty | null> {
+export async function getDuty(db: Db, eventId: string, viewerId: string, now: Date): Promise<Duty | null> {
   const target = await getTargetOf(db, viewerId);
   if (!target) return null;
   const event = await loadEvent(db, eventId);
@@ -238,6 +248,7 @@ export async function getDuty(db: Db, eventId: string, viewerId: string): Promis
       options: m.options,
       deliveredAt: m.deliveredAt,
       completed: m.completedAt !== null,
+      expired: m.completedAt === null && !isMissionOpen(m.deliveredAt, now),
     })),
     targetRecords,
     secretDeeds: deedRows,

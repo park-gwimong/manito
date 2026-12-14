@@ -19,7 +19,7 @@ export default async function EventLayout({ children, params }: LayoutProps<"/e/
   // 입장했고 이벤트가 시작된 뒤에만 메뉴와 온도계가 있는 틀을 씌운다.
   const header = me && event.status !== "preparing" ? await getHeader(getDb(), event, new Date()) : null;
   // 진행 중에만: 내 임무 메뉴에 아직 하지 않은 일의 개수를 붙인다.
-  const dutyBadge = me && event.status === "active" ? await getDutyBadge(getDb(), event.id, me.id) : 0;
+  const dutyBadge = me && event.status === "active" ? await getDutyBadge(getDb(), event.id, me.id, new Date()) : 0;
 
   return (
     <>

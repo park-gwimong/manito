@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { plannedMissionCount, type MissionMode } from "@/domain/mission-plan";
+import { daysFromList, daysToList, plannedMissionCount, type MissionMode } from "@/domain/mission-plan";
 import { parseKstInput } from "@/lib/format";
 import { Field } from "./ui";
 
@@ -12,6 +12,17 @@ const MODES: { value: MissionMode; label: string; desc: string }[] = [
 ];
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+/** 월요일부터 보여 준다. 값은 요일 번호(0=일 … 6=토). */
+const DAYS: { value: number; label: string }[] = [
+  { value: 1, label: "월" },
+  { value: 2, label: "화" },
+  { value: 3, label: "수" },
+  { value: 4, label: "목" },
+  { value: 5, label: "금" },
+  { value: 6, label: "토" },
+  { value: 0, label: "일" },
+];
 
 function hourLabel(h: number): string {
   if (h === 0) return "밤 12시";
@@ -27,16 +38,20 @@ export function MissionPlanFields({
   defaultMode,
   defaultHour,
   defaultCount,
+  defaultDays,
   maxMissions,
 }: {
   defaultMode: MissionMode;
   defaultHour: number;
+  /** 미션이 오는 요일 비트(bit 0 = 일요일). */
+  defaultDays: number;
   defaultCount: number | string;
   /** 미션 목록에 있는 개수. 직접 정할 때의 상한이다. */
   maxMissions: number;
 }) {
   const [mode, setMode] = useState<MissionMode>(defaultMode);
   const [hour, setHour] = useState(defaultHour);
+  const [days, setDays] = useState<number[]>(() => daysToList(defaultDays));
   const [planned, setPlanned] = useState<number | null>(null);
   const root = useRef<HTMLFieldSetElement>(null);
 
@@ -51,12 +66,18 @@ export function MissionPlanFields({
         setPlanned(null);
         return;
       }
-      setPlanned(plannedMissionCount({ startsAt, endsAt, missionMode: mode, missionHour: hour, missionCount: 0 }));
+      setPlanned(
+        plannedMissionCount({ startsAt, endsAt, missionMode: mode, missionHour: hour, missionDays: daysFromList(days), missionCount: 0 }),
+      );
     };
     update();
     form.addEventListener("input", update);
     return () => form.removeEventListener("input", update);
-  }, [mode, hour]);
+  }, [mode, hour, days]);
+
+  function toggleDay(day: number) {
+    setDays((current) => (current.includes(day) ? current.filter((d) => d !== day) : [...current, day]));
+  }
 
   return (
     <fieldset ref={root} className="flex flex-col gap-3">
@@ -117,6 +138,40 @@ export function MissionPlanFields({
           </span>
         </label>
       )}
+
+      <div className="flex flex-col gap-1.5">
+        <span id="mission-days-label" className="text-sm font-semibold text-ink">
+          미션이 오는 요일
+        </span>
+        <div role="group" aria-labelledby="mission-days-label" className="grid grid-cols-7 gap-1.5">
+          {DAYS.map((d) => {
+            const on = days.includes(d.value);
+            return (
+              <label
+                key={d.value}
+                className={`flex min-h-11 cursor-pointer items-center justify-center rounded-field border text-sm font-semibold transition has-focus-visible:outline-3 has-focus-visible:outline-sun ${
+                  on ? "border-berry bg-berry text-white" : "border-line bg-card text-ink-soft"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  name="missionDays"
+                  value={d.value}
+                  checked={on}
+                  onChange={() => toggleDay(d.value)}
+                  className="sr-only"
+                />
+                {d.label}
+              </label>
+            );
+          })}
+        </div>
+        <span className={`text-xs leading-relaxed ${days.length === 0 ? "text-danger" : "text-ink-soft"}`}>
+          {days.length === 0
+            ? "요일을 하루 이상 골라 주세요."
+            : "고른 요일에만 미션이 와요. 미션은 도착한 날 밤 12시 전까지만 할 수 있어요."}
+        </span>
+      </div>
 
       {planned !== null && (
         <p role="status" className="rounded-field bg-sun-tint px-4 py-3 text-sm leading-relaxed text-ink">

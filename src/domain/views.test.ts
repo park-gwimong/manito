@@ -48,7 +48,7 @@ test("마니또 A의 내 임무: r에 judge.myVerdict === true, 홈 피드에는
   const { a, b } = await cast(members);
   const r = await createRecord(db, b.id, "기록", during);
   await setVerdict(db, a.id, r.id, true, during);
-  const [item] = (await getDuty(db, event.id, a.id))!.targetRecords;
+  const [item] = (await getDuty(db, event.id, a.id, during))!.targetRecords;
   expect(item.judge).toEqual({ myVerdict: true });
   expect(item.verdictStatus).toBe("done");
   expect(item.isMine).toBe(false);
@@ -62,7 +62,7 @@ test("판정 전 마니또의 내 임무는 judge.myVerdict null, verdictStatus 
   const { event, members } = await setup();
   const { a, b } = await cast(members);
   await createRecord(db, b.id, "기록", during);
-  const [item] = (await getDuty(db, event.id, a.id))!.targetRecords;
+  const [item] = (await getDuty(db, event.id, a.id, during))!.targetRecords;
   expect(item.judge).toEqual({ myVerdict: null });
   expect(item.verdictStatus).toBe("pending");
 });
@@ -70,16 +70,16 @@ test("판정 전 마니또의 내 임무는 judge.myVerdict null, verdictStatus 
 test("내 임무 배지: 완료 안 한 미션 + 답하지 않은 대상 기록 수", async () => {
   const { event, members } = await setup();
   const { a, b, c } = await cast(members);
-  const base = await getDutyBadge(db, event.id, a.id);
+  const base = await getDutyBadge(db, event.id, a.id, startsAt);
   const r = await createRecord(db, b.id, "기록", during);
   await createRecord(db, c.id, "남의 기록", during);
-  expect(await getDutyBadge(db, event.id, a.id)).toBe(base + 1);
+  expect(await getDutyBadge(db, event.id, a.id, startsAt)).toBe(base + 1);
   await setVerdict(db, a.id, r.id, false, during);
-  expect(await getDutyBadge(db, event.id, a.id)).toBe(base);
+  expect(await getDutyBadge(db, event.id, a.id, startsAt)).toBe(base);
   const mine = await db.select().from(missionDeliveries).where(eq(missionDeliveries.participantId, a.id));
   expect(base).toBe(mine.length);
-  await completeMission(db, a.id, mine[0].id, during);
-  expect(await getDutyBadge(db, event.id, a.id)).toBe(base - 1);
+  await completeMission(db, a.id, mine[0].id, startsAt);
+  expect(await getDutyBadge(db, event.id, a.id, startsAt)).toBe(base - 1);
 });
 
 test("작성자 B의 피드: r에 judge 키가 없고 result 키도 없다", async () => {
@@ -169,9 +169,9 @@ test("A의 내 임무: 대상은 B, B의 글만, A의 미션만, A의 몰래 한
   await advanceEvent(db, event.id, missionDays);
   const mine = await db.select().from(missionDeliveries).where(eq(missionDeliveries.participantId, a.id));
   expect(mine.length).toBeGreaterThan(0);
-  await completeMission(db, a.id, mine[0].id, missionDays);
+  await completeMission(db, a.id, mine[0].id, mine[0].deliveredAt);
 
-  const duty = (await getDuty(db, event.id, a.id))!;
+  const duty = (await getDuty(db, event.id, a.id, missionDays))!;
   expect(duty.target).toEqual({ id: b.id, name: b.name });
   expect(duty.targetRecords.map((r) => r.body)).toEqual(["B의 글"]);
   expect(duty.targetRecords[0].judge).toEqual({ myVerdict: null });
@@ -189,14 +189,14 @@ test("B의 내 임무에는 A가 쓴 몰래 한 일이 없다", async () => {
   const { event, members } = await setup();
   const { a, b } = await cast(members);
   await addSecretDeed(db, a.id, "A의 몰래", during);
-  const duty = (await getDuty(db, event.id, b.id))!;
+  const duty = (await getDuty(db, event.id, b.id, during))!;
   expect(duty.secretDeeds).toEqual([]);
   expect(JSON.stringify(duty)).not.toContain("A의 몰래");
 });
 
 test("배정 전 getDuty는 null", async () => {
   const { event, members } = await setup(false);
-  expect(await getDuty(db, event.id, members[0].id)).toBeNull();
+  expect(await getDuty(db, event.id, members[0].id, now)).toBeNull();
 });
 
 test("순위: 전원 포함, 점수 내림차순, 0점인 사람도 나오고 동점은 이름순", async () => {
@@ -221,7 +221,7 @@ test("순위 통계: 배달·완료 미션 수", async () => {
   const t = days(6);
   await advanceEvent(db, event.id, t);
   const rows = await db.select().from(missionDeliveries).where(eq(missionDeliveries.eventId, event.id));
-  await completeMission(db, rows[0].participantId, rows[0].id, t);
+  await completeMission(db, rows[0].participantId, rows[0].id, rows[0].deliveredAt);
   const r = await getRanking(db, event.id, members[0].id);
   expect(r.stats.missionsDelivered).toBe(rows.length);
   expect(r.stats.missionsCompleted).toBe(1);

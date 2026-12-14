@@ -31,6 +31,8 @@ const EVENT_NAMES: Record<DemoStage, string> = {
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+/** 그 시각이 속한 한국 날짜의 마지막 1분(23:59). */
+const kstDayEnd = (ms: number) => Math.floor((ms + 9 * HOUR) / DAY) * DAY + DAY - 9 * HOUR - MIN;
 
 const RECORD_BODIES = [
   "책상 위에 누가 따뜻한 커피를 두고 갔어요. 누구세요? ☕",
@@ -128,16 +130,20 @@ export async function seedDemo(db: Db, stage: DemoStage): Promise<{ event: Event
     // 도착한 미션 중 일부를 완료한다.
     await advanceEvent(db, event.id, at(limit));
     for (const [i, m] of members.entries()) {
-      const duty = await getDuty(db, event.id, m.id);
+      const duty = await getDuty(db, event.id, m.id, at(limit));
       for (const [k, mission] of (duty?.missions ?? []).entries()) {
         if ((i + k) % 3 === 2) continue;
-        const doneAt = at(Math.min(mission.deliveredAt.getTime() + 3 * HOUR, limit));
+        // 미션은 도착한 날 안에만 할 수 있다.
+        const deliveredMs = mission.deliveredAt.getTime();
+        const doneMs = Math.min(deliveredMs + 3 * HOUR, kstDayEnd(deliveredMs), limit);
+        if (doneMs < deliveredMs) continue;
+        const doneAt = at(doneMs);
         // 고르는 미션은 하나를 고른다. 가장 최근 것 일부는 고르지 않은 채로 두어 고르는 화면을 볼 수 있게 한다.
         if (mission.body === null && mission.options) {
           if (k === duty!.missions.length - 1 && i % 2 === 0) continue;
           await chooseMission(db, m.id, mission.id, mission.options[(i + k) % mission.options.length], doneAt);
         }
-        await completeMission(db, m.id, mission.id, at(Math.min(mission.deliveredAt.getTime() + 3 * HOUR, limit)));
+        await completeMission(db, m.id, mission.id, doneAt);
       }
     }
 

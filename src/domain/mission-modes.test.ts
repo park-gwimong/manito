@@ -2,12 +2,13 @@ import { beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { createTestDb } from "@/db/test-db";
-import { events, missionDeliveries, type Participant } from "@/db/schema";
+import { events, missionDeliveries, notifications, type Participant } from "@/db/schema";
 import { createEvent, updateEventSettings } from "./events";
 import { advanceEvent, changeEndsAt, startNow } from "./lifecycle";
 import type { MissionMode } from "./mission-plan";
 import { chooseMission, completeMission, deleteTemplate, listTemplates } from "./missions";
 import { joinEvent } from "./participants";
+import { getDuty, getDutyBadge } from "./views";
 
 const kst = (s: string) => new Date(`${s}:00+09:00`);
 const now = kst("2026-11-30T12:00");
@@ -161,4 +162,94 @@ test("매일 방식에서는 미션 목록이 하나라도 남으면 지울 수 
   for (const t of all.slice(1)) await deleteTemplate(db, organizer.id, t.id, now);
   await expect(deleteTemplate(db, organizer.id, all[0].id, now)).rejects.toMatchObject({ code: "TOO_FEW_TEMPLATES" });
   expect(await listTemplates(db, event.id)).toHaveLength(1);
+});
+
+test("요일을 하나도 고르지 않으면 BAD_MISSION_DAYS", async () => {
+  const base = { name: "x", startsAt, endsAt, missionCount: 0, organizerName: "개설자", organizerPin: "0000" };
+  await expect(createEvent(db, { ...base, missionMode: "daily", missionDays: 0 }, now)).rejects.toMatchObject({
+    code: "BAD_MISSION_DAYS",
+  });
+});
+
+test("직접 방식에서 기간에 워킹데이가 없는데 개수가 있으면 NO_WORKDAY_IN_PERIOD", async () => {
+  // 12/5(토) 10:00 ~ 12/6(일) 22:00, 월~금만.
+  const base = {
+    name: "x",
+    startsAt: kst("2026-12-05T10:00"),
+    endsAt: kst("2026-12-06T22:00"),
+    organizerName: "개설자",
+    organizerPin: "0000",
+    missionMode: "custom" as const,
+    missionDays: 62,
+  };
+  await expect(createEvent(db, { ...base, missionCount: 1 }, now)).rejects.toMatchObject({
+    code: "NO_WORKDAY_IN_PERIOD",
+  });
+  const { event } = await createEvent(db, { ...base, missionCount: 0 }, now);
+  expect(event.missionCount).toBe(0);
+});
+
+test("월~금 매일 방식: 요일이 저장되고 개수는 주중 날짜만 센다", async () => {
+  // 12/1(화) 09:00 ~ 12/8(화) 09:00 → 화 수 목 금 월 = 5개.
+  const { event } = await createEvent(
+    db,
+    { name: "x", startsAt, endsAt, missionCount: 0, missionMode: "daily", missionDays: 62, organizerName: "개설자", organizerPin: "0000" },
+    now,
+  );
+  expect(event.missionDays).toBe(62);
+  expect(event.missionCount).toBe(5);
+});
+
+test("요일을 생략하면 모든 요일", async () => {
+  const { event } = await setup("daily");
+  expect(event.missionDays).toBe(127);
+});
+
+test("도착한 날 23:59에는 고르고 완료할 수 있고, 다음 날 0시에는 MISSION_EXPIRED", async () => {
+  const { event, members } = await setup("daily");
+  await advanceEvent(db, event.id, kst("2026-12-01T10:00"));
+  const [a] = await mine(event.id, members[1].id);
+  const [b] = await mine(event.id, members[2].id);
+  const lastMinute = kst("2026-12-01T23:59");
+  const nextDay = kst("2026-12-02T00:00");
+
+  await chooseMission(db, members[1].id, a.id, a.options![0], lastMinute);
+  await completeMission(db, members[1].id, a.id, lastMinute);
+  // 이미 완료한 것은 다시 불러도 조용히 넘어간다.
+  await completeMission(db, members[1].id, a.id, nextDay);
+  expect((await mine(event.id, members[1].id))[0].completedAt).toEqual(lastMinute);
+
+  await expect(chooseMission(db, members[2].id, b.id, b.options![0], nextDay)).rejects.toMatchObject({
+    code: "MISSION_EXPIRED",
+  });
+  await chooseMission(db, members[2].id, b.id, b.options![0], lastMinute);
+  await expect(completeMission(db, members[2].id, b.id, nextDay)).rejects.toMatchObject({ code: "MISSION_EXPIRED" });
+});
+
+test("내 임무: 지난 미션은 expired, 배지에서 빠진다", async () => {
+  const { event, members } = await setup("daily");
+  const at = kst("2026-12-02T10:00");
+  await advanceEvent(db, event.id, at);
+  const me = members[1].id;
+  const duty = (await getDuty(db, event.id, me, at))!;
+  expect(duty.missions.map((m) => m.expired)).toEqual([true, false]);
+  expect(await getDutyBadge(db, event.id, me, at)).toBe(1);
+  expect(await getDutyBadge(db, event.id, me, kst("2026-12-02T23:59"))).toBe(1);
+});
+
+test("도착일이 지난 슬롯을 늦게 배달하면 미션 알림을 보내지 않는다", async () => {
+  const { event } = await setup("daily");
+  await advanceEvent(db, event.id, kst("2026-12-01T10:00"));
+  const before = (await db.select().from(notifications).where(eq(notifications.eventId, event.id))).filter(
+    (n) => n.kind === "mission",
+  ).length;
+  const missionNotes = async () =>
+    (await db.select().from(notifications).where(eq(notifications.eventId, event.id))).filter((n) => n.kind === "mission")
+      .length;
+  // 12/2 09:00 슬롯을 12/3 08:00에야 배달한다. 이미 할 수 없는 미션이라 알리지 않는다.
+  await advanceEvent(db, event.id, kst("2026-12-03T08:00"));
+  expect((await missionNotes()) - before).toBe(0);
+  // 12/3 09:00 슬롯은 그날 배달되니 알린다.
+  await advanceEvent(db, event.id, kst("2026-12-03T09:30"));
+  expect((await missionNotes()) - before).toBe(4);
 });

@@ -23,7 +23,7 @@ export default async function DutyPage({ params }: PageProps<"/e/[code]/duty">) 
   // 시작 전에는 메뉴도 내용도 없으므로 대기 화면으로 보낸다.
   if (!me || event.status === "preparing") redirect(`/e/${event.code}`);
 
-  const duty = await getDuty(getDb(), event.id, me.id);
+  const duty = await getDuty(getDb(), event.id, me.id, new Date());
   const active = event.status === "active";
 
   return (

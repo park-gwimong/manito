@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { DomainError } from "@/domain/errors";
 import { createEvent } from "@/domain/events";
-import { DEFAULT_MISSION_HOUR, type MissionMode } from "@/domain/mission-plan";
+import { daysFromList, DEFAULT_MISSION_HOUR, type MissionMode } from "@/domain/mission-plan";
 import { verifyAdminPassword } from "@/domain/participants";
 import { runAction, str, type ActionResult } from "@/lib/action";
 import { parseKstInput } from "@/lib/format";
@@ -35,6 +35,8 @@ export async function createEventAction(formData: FormData): Promise<ActionResul
         missionMode: str(formData.get("missionMode")) as MissionMode,
         // custom에서는 도착 시각 칸이 없으므로 기본값을 쓴다.
         missionHour: formData.get("missionHour") === null ? DEFAULT_MISSION_HOUR : Number(str(formData.get("missionHour"))),
+        // 요일 체크박스. 하나도 고르지 않으면 0이 되어 검증에서 막힌다.
+        missionDays: daysFromList(formData.getAll("missionDays").map((v) => Number(str(v)))),
         organizerName: str(formData.get("organizerName")),
         organizerPin: str(formData.get("organizerPin")),
       },

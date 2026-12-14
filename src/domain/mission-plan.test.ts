@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { plannedMissionCount, slotTimes, type MissionPlan } from "./mission-plan";
+import {
+  ALL_DAYS,
+  daysFromList,
+  daysToList,
+  hasWorkdayInPeriod,
+  isMissionDays,
+  plannedMissionCount,
+  slotTimes,
+  WEEKDAYS_ONLY,
+  type MissionPlan,
+} from "./mission-plan";
 
 const kst = (s: string) => new Date(`${s}:00+09:00`);
 const plan = (over: Partial<MissionPlan>): MissionPlan => ({
@@ -55,4 +65,67 @@ test("직접 정하기: 개수를 기간에 고르게 나눈다", () => {
 
 test("아주 짧은 이벤트도 시작할 때 하나는 받는다", () => {
   expect(slotTimes(plan({ endsAt: kst("2026-12-01T12:00") }))).toHaveLength(1);
+});
+
+const WEEKDAYS = 62;
+
+test("매일·월~금: 토요일 시작이면 첫 미션은 월요일 도착 시각", () => {
+  const p = plan({ startsAt: kst("2026-12-05T10:00"), endsAt: kst("2026-12-10T09:00"), missionDays: WEEKDAYS });
+  expect(fmt(slotTimes(p))).toEqual(["12-07T09:00", "12-08T09:00", "12-09T09:00"]);
+  expect(plannedMissionCount(p)).toBe(3);
+});
+
+test("매일·월~금: 주말은 건너뛴다", () => {
+  const p = plan({ startsAt: kst("2026-12-04T09:00"), endsAt: kst("2026-12-09T09:00"), missionDays: WEEKDAYS });
+  expect(fmt(slotTimes(p))).toEqual(["12-04T09:00", "12-07T09:00", "12-08T09:00"]);
+});
+
+test("이틀·월~금: 워킹데이를 하나 걸러", () => {
+  const p = plan({
+    missionMode: "alternate",
+    startsAt: kst("2026-12-01T09:00"),
+    endsAt: kst("2026-12-10T09:00"),
+    missionDays: WEEKDAYS,
+  });
+  expect(fmt(slotTimes(p))).toEqual(["12-01T09:00", "12-03T09:00", "12-07T09:00", "12-09T09:00"]);
+});
+
+test("직접·월~금: 쉬는 날 슬롯은 다음 워킹데이 도착 시각으로", () => {
+  const p = plan({
+    missionMode: "custom",
+    missionCount: 2,
+    startsAt: kst("2026-12-04T09:00"),
+    endsAt: kst("2026-12-08T09:00"),
+    missionDays: WEEKDAYS,
+  });
+  expect(fmt(slotTimes(p))).toEqual(["12-04T09:00", "12-07T09:00"]);
+});
+
+test("직접·월~금: 미루면 종료 6시간 전을 넘으면 앞 워킹데이로 당긴다", () => {
+  const p = plan({
+    missionMode: "custom",
+    missionCount: 3,
+    startsAt: kst("2026-12-03T09:00"),
+    endsAt: kst("2026-12-07T12:00"),
+    missionDays: WEEKDAYS,
+  });
+  expect(fmt(slotTimes(p))).toEqual(["12-03T09:00", "12-04T09:00", "12-04T18:00"]);
+  expect(plannedMissionCount(p)).toBe(3);
+});
+
+test("기간에 워킹데이가 없으면 매일 방식은 0개", () => {
+  const p = plan({ startsAt: kst("2026-12-05T10:00"), endsAt: kst("2026-12-06T22:00"), missionDays: WEEKDAYS });
+  expect(slotTimes(p)).toEqual([]);
+  expect(hasWorkdayInPeriod(p)).toBe(false);
+  expect(hasWorkdayInPeriod({ ...p, endsAt: kst("2026-12-07T10:00") })).toBe(true);
+});
+
+test("요일 비트 도우미", () => {
+  for (const bad of [0, 128, 1.5, "62", null]) expect(isMissionDays(bad)).toBe(false);
+  for (const ok of [1, WEEKDAYS, ALL_DAYS]) expect(isMissionDays(ok)).toBe(true);
+  expect(WEEKDAYS_ONLY).toBe(WEEKDAYS);
+  expect(daysToList(WEEKDAYS)).toEqual([1, 2, 3, 4, 5]);
+  expect(daysFromList([1, 5, 1])).toBe(34);
+  expect(daysFromList([])).toBe(0);
+  expect(daysFromList([Number.NaN, 7, -1, 2.5])).toBe(0);
 });

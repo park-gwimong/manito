@@ -5,6 +5,9 @@ import { events, missionTemplates, participants, type Event, type Participant } 
 import { DEFAULT_MISSIONS } from "./default-missions";
 import { DomainError } from "./errors";
 import {
+  ALL_DAYS,
+  hasWorkdayInPeriod,
+  isMissionDays,
   isMissionHour,
   isMissionMode,
   plannedMissionCount,
@@ -30,6 +33,8 @@ export type ScheduleInput = {
   missionCount: number;
   missionMode?: MissionMode;
   missionHour?: number;
+  /** 미션이 오는 요일 비트. 생략하면 모든 요일. */
+  missionDays?: number;
 };
 
 /** 검증하고, 저장할 미션 설정을 돌려준다. 매일·이틀 방식의 개수는 일정에서 계산한다. */
@@ -37,7 +42,7 @@ export function validateSchedule(
   input: ScheduleInput,
   templateCount: number,
   now: Date,
-): { missionMode: MissionMode; missionHour: number; missionCount: number } {
+): { missionMode: MissionMode; missionHour: number; missionDays: number; missionCount: number } {
   if (input.startsAt.getTime() <= now.getTime()) {
     throw new DomainError("START_IN_PAST", "시작 시각은 지금보다 뒤여야 해요.");
   }
@@ -46,21 +51,28 @@ export function validateSchedule(
   }
   const missionMode = input.missionMode ?? "custom";
   const missionHour = input.missionHour ?? DEFAULT_MISSION_HOUR;
+  const missionDays = input.missionDays ?? ALL_DAYS;
   if (!isMissionMode(missionMode)) {
     throw new DomainError("BAD_MISSION_MODE", "미션을 보내는 방식을 골라 주세요.");
   }
   if (!isMissionHour(missionHour)) {
     throw new DomainError("BAD_MISSION_HOUR", "미션 도착 시각을 골라 주세요.");
   }
+  if (!isMissionDays(missionDays)) {
+    throw new DomainError("BAD_MISSION_DAYS", "미션이 오는 요일을 하루 이상 골라 주세요.");
+  }
   if (missionMode !== "custom") {
     // 개수는 일정이 정한다. 미션 목록보다 길어지면 받았던 미션이 다시 올 뿐이라 막지 않는다.
-    const missionCount = plannedMissionCount({ ...input, missionMode, missionHour, missionCount: 0 });
-    return { missionMode, missionHour, missionCount };
+    const missionCount = plannedMissionCount({ ...input, missionMode, missionHour, missionDays, missionCount: 0 });
+    return { missionMode, missionHour, missionDays, missionCount };
   }
   if (!Number.isInteger(input.missionCount) || input.missionCount < 0 || input.missionCount > templateCount) {
     throw new DomainError("BAD_MISSION_COUNT", `미션 개수는 0개 이상 ${templateCount}개 이하로 정해 주세요.`);
   }
-  return { missionMode, missionHour, missionCount: input.missionCount };
+  if (input.missionCount > 0 && !hasWorkdayInPeriod({ ...input, missionDays })) {
+    throw new DomainError("NO_WORKDAY_IN_PERIOD", "기간 안에 미션이 오는 요일이 없어요.");
+  }
+  return { missionMode, missionHour, missionDays, missionCount: input.missionCount };
 }
 
 export async function createEvent(
@@ -72,6 +84,7 @@ export async function createEvent(
     missionCount: number;
     missionMode?: MissionMode;
     missionHour?: number;
+    missionDays?: number;
     organizerName: string;
     organizerPin: string;
   },

@@ -2,7 +2,13 @@
 
 import { useActionState, useState, type FormEvent } from "react";
 import { scheduleProblems } from "@/lib/schedule-check";
-import { DEFAULT_MISSION_HOUR, DEFAULT_MISSION_MODE, type MissionMode } from "@/domain/mission-plan";
+import {
+  daysFromList,
+  DEFAULT_MISSION_HOUR,
+  DEFAULT_MISSION_MODE,
+  WEEKDAYS_ONLY,
+  type MissionMode,
+} from "@/domain/mission-plan";
 import { MissionPlanFields } from "../_components/MissionPlanFields";
 import { Button, Card, ErrorText, Field, PinField, ProblemList } from "../_components/ui";
 import type { ActionResult } from "@/lib/action";
@@ -17,6 +23,8 @@ type Kept = {
   missionMode: string;
   missionHour: string;
   organizerName: string;
+  /** 고른 요일 비트. */
+  missionDays: number;
 };
 const KEPT_FIELDS = ["name", "startsAt", "endsAt", "missionCount", "missionMode", "missionHour", "organizerName"] as const;
 
@@ -52,7 +60,10 @@ export function CreateEventForm({
   // React 19는 action이 끝나면 폼을 초기화하므로, 보낸 값을 상태로 받아 defaultValue로 되살린다.
   const [state, formAction, pending] = useActionState(
     async (_prev: { result: ActionResult; kept: Kept } | null, formData: FormData) => {
-      const kept = Object.fromEntries(KEPT_FIELDS.map((k) => [k, String(formData.get(k) ?? "")])) as Kept;
+      const kept = {
+        ...Object.fromEntries(KEPT_FIELDS.map((k) => [k, String(formData.get(k) ?? "")])),
+        missionDays: daysFromList(formData.getAll("missionDays").map(Number)),
+      } as Kept;
       return { result: await createEventAction(formData), kept };
     },
     null,
@@ -82,10 +93,11 @@ export function CreateEventForm({
         />
         {/* 실패한 뒤 다시 그릴 때 고른 값이 되살아나도록, 보낸 값이 바뀌면 새로 만든다. */}
         <MissionPlanFields
-          key={kept ? `${kept.missionMode}-${kept.missionHour}-${kept.missionCount}` : "initial"}
+          key={kept ? `${kept.missionMode}-${kept.missionHour}-${kept.missionCount}-${kept.missionDays}` : "initial"}
           defaultMode={(kept?.missionMode as MissionMode) || DEFAULT_MISSION_MODE}
           defaultHour={kept?.missionHour ? Number(kept.missionHour) : DEFAULT_MISSION_HOUR}
           defaultCount={kept?.missionCount || 5}
+          defaultDays={kept ? kept.missionDays : WEEKDAYS_ONLY}
           maxMissions={maxMissions}
         />
       </Card>
