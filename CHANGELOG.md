@@ -9,6 +9,12 @@
 ### 운영
 
 - GitHub Actions 검사가 PR과 `main` 푸시에 자동으로 돌지 않도록 껐습니다. Actions 탭에서 직접 실행할 수는 있습니다. 배포 워크플로도 비활성화했습니다.
+- 프로젝트 이름을 `manito-web`에서 `manito`로 바꿨습니다. 저장소 주소는 `https://github.com/park-gwimong/manito`입니다.
+
+### 업데이트할 때
+
+- 예전 주소로 clone한 서버는 `git remote set-url origin https://github.com/park-gwimong/manito.git`으로 원격 주소를 바꿔 주세요.
+- 서버의 저장소 폴더 이름(`manito-web`)은 그대로 두세요. 폴더 이름을 바꾸면 Compose 볼륨 이름이 달라져 빈 DB가 새로 생깁니다. 꼭 바꿔야 한다면 `.env`에 `COMPOSE_PROJECT_NAME=manito-web`을 넣으세요.
 
 ## [0.1.0] - 2026-12-10
 
@@ -39,5 +45,5 @@
 - 이 버전까지의 마이그레이션은 `drizzle/0000`~`0006`입니다. 앱이 시작할 때 자동으로 적용되지만, 업데이트 전에 [DB를 백업](README.md#백업)해 주세요.
 - Node.js 24가 필요합니다(Docker 이미지에 포함).
 
-[Unreleased]: https://github.com/park-gwimong/manito-web/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/park-gwimong/manito-web/releases/tag/v0.1.0
+[Unreleased]: https://github.com/park-gwimong/manito/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/park-gwimong/manito/releases/tag/v0.1.0

@@ -1,4 +1,4 @@
-# 마니또 (manito-web)
+# 마니또 (manito)
 
 **한국어** | [English](README.en.md)
 
@@ -73,8 +73,8 @@
 Node.js 24와 yarn 1.x만 있으면 됩니다. Docker도 PostgreSQL도 필요 없습니다.
 
 ```bash
-git clone https://github.com/park-gwimong/manito-web.git
-cd manito-web
+git clone https://github.com/park-gwimong/manito.git
+cd manito
 yarn install
 yarn dev
 ```
@@ -175,7 +175,7 @@ Docker가 설치된 리눅스 서버 한 대와 그 서버를 가리키는 도�
 3. **`.env` 작성** — 저장소를 clone하고 비밀값 세 개를 새로 만들어 넣습니다. 서비스가 인터넷에 공개되고 `ADMIN_PASSWORD`가 이벤트 개설을 지키므로, `change-me` 같은 예시 값을 그대로 쓰면 안 됩니다. (`POSTGRES_PASSWORD`는 비어 있는 경우만 compose가 막으므로 `change-me`도 통과해 버립니다.)
 
    ```bash
-   git clone https://github.com/park-gwimong/manito-web.git && cd manito-web
+   git clone https://github.com/park-gwimong/manito.git && cd manito
    cp .env.example .env && chmod 600 .env
    sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=$(openssl rand -base64 48)|" .env
    sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
@@ -198,8 +198,8 @@ Docker가 설치된 리눅스 서버 한 대와 그 서버를 가리키는 도�
 
    ```bash
    TAG=$(git rev-parse --short HEAD)
-   docker build --platform linux/amd64 -t manito-web:$TAG .
-   docker save manito-web:$TAG | gzip | ssh <사용자>@<서버> 'gunzip | docker load'
+   docker build --platform linux/amd64 -t manito:$TAG .
+   docker save manito:$TAG | gzip | ssh <사용자>@<서버> 'gunzip | docker load'
    ```
 
    서버의 저장소 폴더에 `docker-compose.override.yml`을 만들어 그 이미지를 쓰게 합니다(`<TAG>`는 위에서 만든 태그).
@@ -207,7 +207,7 @@ Docker가 설치된 리눅스 서버 한 대와 그 서버를 가리키는 도�
    ```yaml
    services:
      app:
-       image: manito-web:<TAG>
+       image: manito:<TAG>
        pull_policy: never
    ```
 
@@ -236,7 +236,9 @@ Docker가 설치된 리눅스 서버 한 대와 그 서버를 가리키는 도�
 
 앱이 시작할 때 새 마이그레이션을 자동으로 적용합니다. 스키마가 바뀌는 업데이트라면 먼저 아래 방법으로 백업해 두세요.
 
-방법 B를 쓰면 이전 이미지가 서버에 쌓입니다. 되돌릴 때 쓸 바로 이전 것만 남기고 `docker rmi manito-web:<옛 태그>`로 지워 주세요.
+> **저장소 이름이 `manito-web`에서 `manito`로 바뀌었습니다.** 예전 이름으로 clone한 서버도 GitHub가 새 주소로 이어 주지만, `git remote set-url origin https://github.com/park-gwimong/manito.git`으로 바꿔 두세요. 서버의 저장소 폴더(`manito-web`) 이름은 **바꾸지 마세요.** Compose는 폴더 이름으로 볼륨 이름(`manito-web_pgdata`)을 정하므로, 폴더 이름을 바꾸면 빈 DB가 새로 만들어집니다. 꼭 바꿔야 한다면 `.env`에 `COMPOSE_PROJECT_NAME=manito-web`을 넣어 예전 볼륨을 계속 쓰게 하세요.
+
+방법 B를 쓰면 이전 이미지가 서버에 쌓입니다. 되돌릴 때 쓸 바로 이전 것만 남기고 `docker rmi manito:<옛 태그>`로 지워 주세요.
 
 ### 배포 파이프라인 (GitHub Actions)
 
@@ -274,7 +276,7 @@ Docker가 설치된 리눅스 서버 한 대와 그 서버를 가리키는 도�
    | `DEPLOY_USER` | SSH 사용자 |
    | `DEPLOY_SSH_KEY` | `manito-deploy` 파일 내용(개인 키) |
    | `DEPLOY_KNOWN_HOSTS` | `known_hosts` 파일 내용 |
-   | `DEPLOY_PATH` | 서버의 저장소 폴더 절대 경로 (예: `/home/ubuntu/manito-web`) |
+   | `DEPLOY_PATH` | 서버의 저장소 폴더 절대 경로 (예: `/home/ubuntu/manito`) |
    | `DEPLOY_PORT` | SSH 포트. 22면 넣지 않아도 됩니다 |
 
    등록한 뒤 내 PC의 `manito-deploy` 개인 키는 지워도 됩니다.
@@ -333,7 +335,7 @@ docs/               사용 설명서(USER_GUIDE.md), 설계 기록(design/)
 
 ## 보안
 
-배정이나 판정 결과가 노출되는 문제, 인증 우회 같은 취약점은 공개 이슈로 올리지 말고 GitHub의 [비공개 취약점 신고](https://github.com/park-gwimong/manito-web/security/advisories/new)로 알려 주세요. 자세한 내용은 [SECURITY.md](SECURITY.md)에 있습니다.
+배정이나 판정 결과가 노출되는 문제, 인증 우회 같은 취약점은 공개 이슈로 올리지 말고 GitHub의 [비공개 취약점 신고](https://github.com/park-gwimong/manito/security/advisories/new)로 알려 주세요. 자세한 내용은 [SECURITY.md](SECURITY.md)에 있습니다.
 
 ## 라이선스
 

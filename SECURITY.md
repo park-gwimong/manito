@@ -2,7 +2,7 @@
 
 ## 취약점 신고
 
-취약점은 **공개 이슈로 올리지 말고** GitHub의 [비공개 취약점 신고](https://github.com/park-gwimong/manito-web/security/advisories/new)로 알려 주세요.
+취약점은 **공개 이슈로 올리지 말고** GitHub의 [비공개 취약점 신고](https://github.com/park-gwimong/manito/security/advisories/new)로 알려 주세요.
 
 특히 아래와 같은 문제를 중요하게 봅니다.
 
