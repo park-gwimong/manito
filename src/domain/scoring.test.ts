@@ -81,8 +81,8 @@ test("미션 2개 완료하면 +20", async () => {
     await db.select().from(missionDeliveries).where(eq(missionDeliveries.participantId, members[1].id))
   ).slice(0, 3);
   expect(mine.length).toBeGreaterThanOrEqual(3);
-  await completeMission(db, members[1].id, mine[0].id, days(5));
-  await completeMission(db, members[1].id, mine[1].id, days(5));
+  await completeMission(db, members[1].id, mine[0].id, mine[0].deliveredAt);
+  await completeMission(db, members[1].id, mine[1].id, mine[1].deliveredAt);
   const points = await livePoints(db, event.id);
   expect(points.get(members[1].id)).toBe(20);
   expect(points.get(members[0].id)).toBe(0);
@@ -159,7 +159,7 @@ test("온도: 5명·10일·미션 5개(목표 125)에 활동 25건이면 49.2", 
   const { event, members } = await setup({ people: 5 });
   for (let i = 0; i < 20; i++) await createRecord(db, members[i % 5].id, `기록${i}`, minutes(during, i));
   const [first] = await db.select().from(missionDeliveries).where(eq(missionDeliveries.participantId, members[0].id));
-  await completeMission(db, members[0].id, first.id, during);
+  await completeMission(db, members[0].id, first.id, first.deliveredAt);
   // 기록 21 + 미션 1 + 반응 2 = 24건, 몰래 한 일 1건을 더하면 25건
   const { id: recordId } = await createRecord(db, members[1].id, "반응용", minutes(during, 30));
   await toggleReaction(db, members[0].id, recordId, "👍", during);

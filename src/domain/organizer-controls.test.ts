@@ -157,13 +157,13 @@ test("진행 중 내보내기: 마니또가 나간 사람의 대상을 이어받
   expect(moved.reassignedAt?.getTime()).toBe(hours(40).getTime());
   // 나간 사람의 기록과, 그 사람을 두고 적은 메모는 사라진다.
   expect((await db.select().from(records).where(eq(records.eventId, event.id))).map((r) => r.id)).toEqual([inherited.id]);
-  expect((await getDuty(db, event.id, giverId))!.targetRecords[0].judge).toEqual({ myVerdict: null });
+  expect((await getDuty(db, event.id, giverId, now))!.targetRecords[0].judge).toEqual({ myVerdict: null });
   expect(await db.select().from(secretDeeds).where(eq(secretDeeds.giverId, giverId))).toHaveLength(0);
   // 대상이 바뀐 사람에게만 알린다.
   expect(await pendingOf()).toMatchObject([{ participantId: giverId, kind: "reassigned" }]);
-  expect((await getDuty(db, event.id, giverId))!.reassigned).toBe(true);
+  expect((await getDuty(db, event.id, giverId, now))!.reassigned).toBe(true);
   const untouched = (await chainOf()).find((a) => a.giverId !== giverId)!;
-  expect((await getDuty(db, event.id, untouched.giverId))!.reassigned).toBe(false);
+  expect((await getDuty(db, event.id, untouched.giverId, now))!.reassigned).toBe(false);
 });
 
 test("진행 중 내보내기: 3명 아래로는 줄일 수 없고, 개설자는 내보낼 수 없다", async () => {

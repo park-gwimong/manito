@@ -105,7 +105,7 @@ test("completeMission: 본인 것을 완료하고 다시 불러도 처음 시각
   const { event, members } = await setup(5);
   await advanceEvent(db, event.id, startsAt);
   const mine = (await deliveriesOf(event.id)).find((r) => r.participantId === members[1].id)!;
-  const t1 = days(2);
+  const t1 = new Date(startsAt.getTime() + 3_600_000);
   await completeMission(db, members[1].id, mine.id, t1);
   await completeMission(db, members[1].id, mine.id, days(3));
   const [row] = await db.select().from(missionDeliveries).where(eq(missionDeliveries.id, mine.id));
