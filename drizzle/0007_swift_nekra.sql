@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "mission_days" integer DEFAULT 127 NOT NULL;

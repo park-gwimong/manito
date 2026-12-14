@@ -51,9 +51,9 @@ export function isMissionDays(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= ALL_DAYS;
 }
 
-/** 요일 번호(0=일 … 6=토) 목록을 비트로. */
+/** 요일 번호(0=일 … 6=토) 목록을 비트로. 범위를 벗어난 값은 버린다. */
 export function daysFromList(list: number[]): number {
-  return list.reduce((mask, day) => mask | (1 << day), 0);
+  return list.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).reduce((mask, day) => mask | (1 << day), 0);
 }
 
 /** 비트를 요일 번호(0=일 … 6=토) 목록으로. */

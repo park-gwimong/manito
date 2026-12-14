@@ -28,6 +28,8 @@ export const events = pgTable("events", {
   missionMode: text("mission_mode", { enum: MISSION_MODES }).notNull().default("custom"),
   /** 매일·이틀 방식에서 미션이 도착하는 시각(한국 시간, 0~23). */
   missionHour: integer("mission_hour").notNull().default(9),
+  /** 미션이 오는 요일 비트(bit 0 = 일요일 … bit 6 = 토요일). 이 열이 생기기 전의 이벤트는 모든 요일(127)이다. */
+  missionDays: integer("mission_days").notNull().default(127),
   status: text("status", { enum: EVENT_STATUSES }).notNull().default("preparing"),
   startMissedAt: tz("start_missed_at"),
   presentationStartedAt: tz("presentation_started_at"),

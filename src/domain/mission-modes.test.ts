@@ -162,3 +162,44 @@ test("매일 방식에서는 미션 목록이 하나라도 남으면 지울 수 
   await expect(deleteTemplate(db, organizer.id, all[0].id, now)).rejects.toMatchObject({ code: "TOO_FEW_TEMPLATES" });
   expect(await listTemplates(db, event.id)).toHaveLength(1);
 });
+
+test("요일을 하나도 고르지 않으면 BAD_MISSION_DAYS", async () => {
+  const base = { name: "x", startsAt, endsAt, missionCount: 0, organizerName: "개설자", organizerPin: "0000" };
+  await expect(createEvent(db, { ...base, missionMode: "daily", missionDays: 0 }, now)).rejects.toMatchObject({
+    code: "BAD_MISSION_DAYS",
+  });
+});
+
+test("직접 방식에서 기간에 워킹데이가 없는데 개수가 있으면 NO_WORKDAY_IN_PERIOD", async () => {
+  // 12/5(토) 10:00 ~ 12/6(일) 22:00, 월~금만.
+  const base = {
+    name: "x",
+    startsAt: kst("2026-12-05T10:00"),
+    endsAt: kst("2026-12-06T22:00"),
+    organizerName: "개설자",
+    organizerPin: "0000",
+    missionMode: "custom" as const,
+    missionDays: 62,
+  };
+  await expect(createEvent(db, { ...base, missionCount: 1 }, now)).rejects.toMatchObject({
+    code: "NO_WORKDAY_IN_PERIOD",
+  });
+  const { event } = await createEvent(db, { ...base, missionCount: 0 }, now);
+  expect(event.missionCount).toBe(0);
+});
+
+test("월~금 매일 방식: 요일이 저장되고 개수는 주중 날짜만 센다", async () => {
+  // 12/1(화) 09:00 ~ 12/8(화) 09:00 → 화 수 목 금 월 = 5개.
+  const { event } = await createEvent(
+    db,
+    { name: "x", startsAt, endsAt, missionCount: 0, missionMode: "daily", missionDays: 62, organizerName: "개설자", organizerPin: "0000" },
+    now,
+  );
+  expect(event.missionDays).toBe(62);
+  expect(event.missionCount).toBe(5);
+});
+
+test("요일을 생략하면 모든 요일", async () => {
+  const { event } = await setup("daily");
+  expect(event.missionDays).toBe(127);
+});

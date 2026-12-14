@@ -127,4 +127,5 @@ test("요일 비트 도우미", () => {
   expect(daysToList(WEEKDAYS)).toEqual([1, 2, 3, 4, 5]);
   expect(daysFromList([1, 5, 1])).toBe(34);
   expect(daysFromList([])).toBe(0);
+  expect(daysFromList([Number.NaN, 7, -1, 2.5])).toBe(0);
 });
