@@ -17,6 +17,7 @@ type Props = {
   missionCount: number;
   missionMode: MissionMode;
   missionHour: number;
+  missionDays: number;
   templateCount: number;
 };
 
@@ -63,6 +64,7 @@ export function SettingsForm(props: Props) {
           defaultMode={props.missionMode}
           defaultHour={props.missionHour}
           defaultCount={props.missionCount}
+          defaultDays={props.missionDays}
           maxMissions={props.templateCount}
         />
         <ProblemList problems={problems} />

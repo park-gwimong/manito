@@ -43,6 +43,18 @@ export function MissionList({
   }
 
   function item(m: Mission) {
+    if (m.expired) {
+      // 도착한 날이 지나 더는 할 수 없는 미션.
+      return (
+        <li key={m.id} className="flex flex-col gap-0.5 rounded-field bg-paper px-4 py-3 opacity-70">
+          <span className="text-base text-ink-soft">{m.body ?? "고르지 않은 미션이에요"}</span>
+          <span className="text-xs text-ink-soft">
+            {formatKst(m.deliveredAt)} 도착 · 지난 미션 · 하지 못했어요
+          </span>
+        </li>
+      );
+    }
+
     const choosing = !readOnly && !m.completed && m.options !== null && (m.body === null || reopened === m.id);
 
     if (choosing) {

@@ -48,6 +48,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
             missionCount={event.missionCount}
             missionMode={event.missionMode}
             missionHour={event.missionHour}
+            missionDays={event.missionDays}
             templateCount={templates.length}
           />
           <TemplateEditor code={event.code} templates={templates} />
