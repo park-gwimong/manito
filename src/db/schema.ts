@@ -30,6 +30,8 @@ export const events = pgTable("events", {
   missionHour: integer("mission_hour").notNull().default(9),
   /** 미션이 오는 요일 비트(bit 0 = 일요일 … bit 6 = 토요일). 이 열이 생기기 전의 이벤트는 모든 요일(127)이다. */
   missionDays: integer("mission_days").notNull().default(127),
+  /** 도착한 날이 지난 미션도 이벤트가 끝날 때까지 고르고 완료할 수 있게 둘지. 기본은 잠금(false). */
+  allowLateMissions: boolean("allow_late_missions").notNull().default(false),
   status: text("status", { enum: EVENT_STATUSES }).notNull().default("preparing"),
   startMissedAt: tz("start_missed_at"),
   presentationStartedAt: tz("presentation_started_at"),

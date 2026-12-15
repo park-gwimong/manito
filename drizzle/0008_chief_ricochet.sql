@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "allow_late_missions" boolean DEFAULT false NOT NULL;

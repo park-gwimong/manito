@@ -169,7 +169,7 @@ export function MissionPlanFields({
         <span className={`text-xs leading-relaxed ${days.length === 0 ? "text-danger" : "text-ink-soft"}`}>
           {days.length === 0
             ? "요일을 하루 이상 골라 주세요."
-            : "고른 요일에만 미션이 와요. 미션은 도착한 날 밤 12시 전까지만 할 수 있어요."}
+            : "고른 요일에만 미션이 와요. 미션은 처음에는 도착한 날 밤 12시 전까지만 할 수 있고, 설정에서 지난 미션도 할 수 있게 바꿀 수 있어요."}
         </span>
       </div>
 

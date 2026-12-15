@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { getDb } from "@/db/client";
-import { updateEventSettings } from "@/domain/events";
+import { setAllowLateMissions, updateEventSettings } from "@/domain/events";
 import { addTemplate, chooseMission, completeMission,deleteTemplate, updateTemplate } from "@/domain/missions";
 import {
   acknowledgePinReset,
@@ -188,6 +188,14 @@ export async function updateSettingsAction(code: string, formData: FormData): Pr
       },
       new Date(),
     );
+  });
+}
+
+/** 지난 미션 잠금/허용. 준비 중·진행 중에 바꿀 수 있다. */
+export async function setLateMissionsAction(code: string, allow: boolean): Promise<ActionResult> {
+  return act(async () => {
+    const { me } = await requireMe(str(code));
+    await setAllowLateMissions(getDb(), me.id, allow === true);
   });
 }
 

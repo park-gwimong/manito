@@ -48,7 +48,7 @@ export type Duty = {
     options: string[] | null;
     deliveredAt: Date;
     completed: boolean;
-    /** 도착한 날이 지나 더는 할 수 없는 미션(완료하지 않은 것만). */
+    /** 도착한 날이 지나 더는 할 수 없는 미션(완료하지 않은 것만). 개설자가 지난 미션을 허용하면 항상 false. */
     expired: boolean;
   }[];
   targetRecords: FeedItem[];
@@ -198,7 +198,7 @@ export async function getFeed(db: Db, eventId: string, viewerId: string): Promis
 export async function getDutyBadge(db: Db, eventId: string, viewerId: string, now: Date): Promise<number> {
   const target = await getTargetOf(db, viewerId);
   if (!target) return 0;
-  const [missionRows, recordRows] = await Promise.all([
+  const [missionRows, recordRows, [event]] = await Promise.all([
     db
       .select({ deliveredAt: missionDeliveries.deliveredAt })
       .from(missionDeliveries)
@@ -214,8 +214,10 @@ export async function getDutyBadge(db: Db, eventId: string, viewerId: string, no
       .from(records)
       .leftJoin(verdicts, eq(verdicts.recordId, records.id))
       .where(and(eq(records.eventId, eventId), eq(records.authorId, target.id))),
+    db.select({ allowLateMissions: events.allowLateMissions }).from(events).where(eq(events.id, eventId)),
   ]);
-  const openMissions = missionRows.filter((m) => isMissionOpen(m.deliveredAt, now)).length;
+  const allowLate = event?.allowLateMissions ?? false;
+  const openMissions = missionRows.filter((m) => isMissionOpen(m.deliveredAt, now, allowLate)).length;
   return openMissions + recordRows.filter((r) => r.verdict === null).length;
 }
 
@@ -248,7 +250,7 @@ export async function getDuty(db: Db, eventId: string, viewerId: string, now: Da
       options: m.options,
       deliveredAt: m.deliveredAt,
       completed: m.completedAt !== null,
-      expired: m.completedAt === null && !isMissionOpen(m.deliveredAt, now),
+      expired: m.completedAt === null && !isMissionOpen(m.deliveredAt, now, event.allowLateMissions),
     })),
     targetRecords,
     secretDeeds: deedRows,
