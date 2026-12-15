@@ -7,6 +7,7 @@ import { getLobby } from "@/domain/views";
 import { toKstInput } from "@/lib/format";
 import { getViewer } from "@/lib/viewer";
 import { BackLink, Card, Screen } from "../../../_components/ui";
+import { LateMissionsSetting } from "../_components/LateMissionsSetting";
 import { ActiveControls } from "../_components/OrganizerControls";
 import { ParticipantAdmin } from "../_components/ParticipantAdmin";
 import { PresentationStart, SettingsForm } from "../_components/SettingsForm";
@@ -56,6 +57,10 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
       )}
 
       {event.status === "active" && <ActiveControls code={event.code} endsAtInput={toKstInput(event.endsAt)} />}
+
+      {(preparing || event.status === "active") && (
+        <LateMissionsSetting code={event.code} allow={event.allowLateMissions} />
+      )}
 
       {event.status === "closed" && (
         <PresentationStart
