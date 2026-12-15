@@ -57,6 +57,13 @@
       "when": 1797227168281,
       "tag": "0007_swift_nekra",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797296165293,
+      "tag": "0008_chief_ricochet",
+      "breakpoints": true
     }
   ]
 }

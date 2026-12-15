@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { createTestDb } from "@/db/test-db";
 import { events, missionDeliveries, notifications, type Participant } from "@/db/schema";
-import { createEvent, updateEventSettings } from "./events";
-import { advanceEvent, changeEndsAt, startNow } from "./lifecycle";
+import { createEvent, setAllowLateMissions, updateEventSettings } from "./events";
+import { advanceEvent, changeEndsAt, closeNow, startNow } from "./lifecycle";
 import type { MissionMode } from "./mission-plan";
 import { chooseMission, completeMission, deleteTemplate, listTemplates } from "./missions";
 import { joinEvent } from "./participants";
@@ -252,4 +252,60 @@ test("도착일이 지난 슬롯을 늦게 배달하면 미션 알림을 보내�
   // 12/3 09:00 슬롯은 그날 배달되니 알린다.
   await advanceEvent(db, event.id, kst("2026-12-03T09:30"));
   expect((await missionNotes()) - before).toBe(4);
+});
+
+test("지난 미션 허용: 기본은 잠금, 켜면 다음 날에도 고르고 완료할 수 있고 끄면 다시 잠긴다", async () => {
+  const { event, organizer, members } = await setup("daily");
+  expect(event.allowLateMissions).toBe(false);
+  await advanceEvent(db, event.id, kst("2026-12-01T10:00"));
+  const [a] = await mine(event.id, members[1].id);
+  const [b] = await mine(event.id, members[2].id);
+  const nextDay = kst("2026-12-02T10:00");
+
+  // 진행 중에 켠다. 이미 도착한 미션에도 바로 적용된다.
+  expect((await setAllowLateMissions(db, organizer.id, true)).allowLateMissions).toBe(true);
+  await chooseMission(db, members[1].id, a.id, a.options![0], nextDay);
+  await completeMission(db, members[1].id, a.id, nextDay);
+  expect((await mine(event.id, members[1].id))[0].completedAt).toEqual(nextDay);
+
+  // 다시 끄면 지난 미션은 잠긴다.
+  await setAllowLateMissions(db, organizer.id, false);
+  await expect(chooseMission(db, members[2].id, b.id, b.options![0], nextDay)).rejects.toMatchObject({
+    code: "MISSION_EXPIRED",
+  });
+});
+
+test("지난 미션 허용: 내 임무에 expired가 없고 배지에 남는다", async () => {
+  const { event, organizer, members } = await setup("daily");
+  await setAllowLateMissions(db, organizer.id, true);
+  const at = kst("2026-12-02T10:00");
+  await advanceEvent(db, event.id, at);
+  const me = members[1].id;
+  const duty = (await getDuty(db, event.id, me, at))!;
+  expect(duty.missions.map((m) => m.expired)).toEqual([false, false]);
+  expect(await getDutyBadge(db, event.id, me, at)).toBe(2);
+});
+
+test("지난 미션 허용: 늦게 배달된 지난 슬롯도 알린다", async () => {
+  const { event, organizer } = await setup("daily");
+  await setAllowLateMissions(db, organizer.id, true);
+  await advanceEvent(db, event.id, kst("2026-12-01T10:00"));
+  const missionNotes = async () =>
+    (await db.select().from(notifications).where(eq(notifications.eventId, event.id))).filter((n) => n.kind === "mission")
+      .length;
+  const before = await missionNotes();
+  // 12/2 09:00 슬롯을 12/3 08:00에 배달한다. 아직 할 수 있으니 알린다.
+  await advanceEvent(db, event.id, kst("2026-12-03T08:00"));
+  expect((await missionNotes()) - before).toBe(4);
+});
+
+test("지난 미션 설정: 개설자만, 마감한 뒤에는 바꿀 수 없다", async () => {
+  const { event, organizer, members } = await setup("daily");
+  await expect(setAllowLateMissions(db, members[1].id, true)).rejects.toMatchObject({ code: "NOT_ORGANIZER" });
+  // 준비 중에는 바꿀 수 있다.
+  await setAllowLateMissions(db, organizer.id, true);
+  expect((await load(event.id)).allowLateMissions).toBe(true);
+  await advanceEvent(db, event.id, kst("2026-12-01T10:00"));
+  await closeNow(db, organizer.id, kst("2026-12-01T11:00"));
+  await expect(setAllowLateMissions(db, organizer.id, false)).rejects.toMatchObject({ code: "NOT_ADJUSTABLE" });
 });

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { events, missionTemplates, participants, type Event, type Participant } from "@/db/schema";
 import { DEFAULT_MISSIONS } from "./default-missions";
@@ -161,4 +161,25 @@ export async function updateEventSettings(
       .returning();
     return updated;
   });
+}
+
+/**
+ * 도착한 날이 지난 미션을 잠글지(false), 이벤트가 끝날 때까지 할 수 있게 둘지(true) 정한다.
+ * 준비 중이나 진행 중에 바꿀 수 있고, 바꾸면 이미 도착한 미션에도 바로 적용된다.
+ */
+export async function setAllowLateMissions(db: Db, organizerId: string, allow: boolean): Promise<Event> {
+  if (typeof allow !== "boolean") throw new DomainError("BAD_LATE_MISSIONS", "지난 미션 설정을 골라 주세요.");
+  const [organizer] = await db.select().from(participants).where(eq(participants.id, organizerId));
+  if (!organizer || !organizer.isOrganizer) {
+    throw new DomainError("NOT_ORGANIZER", "개설자만 할 수 있어요.");
+  }
+  const [updated] = await db
+    .update(events)
+    .set({ allowLateMissions: allow })
+    .where(and(eq(events.id, organizer.eventId), inArray(events.status, ["preparing", "active"])))
+    .returning();
+  if (!updated) {
+    throw new DomainError("NOT_ADJUSTABLE", "마감한 뒤에는 지난 미션 설정을 바꿀 수 없어요.");
+  }
+  return updated;
 }

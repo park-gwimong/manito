@@ -14,9 +14,12 @@ import { MISSION_CHOICES, slotTimes, type MissionPlan } from "./mission-plan";
 import { enqueue } from "./notifications";
 import { kstDayKey } from "@/lib/format";
 
-/** 미션은 도착한 날(한국 시간) 안에만 고르고 완료할 수 있다. */
-export function isMissionOpen(deliveredAt: Date, now: Date): boolean {
-  return kstDayKey(deliveredAt) === kstDayKey(now);
+/**
+ * 미션을 아직 고르고 완료할 수 있는지. 기본은 도착한 날(한국 시간) 안에만 된다.
+ * 개설자가 지난 미션을 허용(`allowLate`)하면 날짜와 상관없이 열려 있다(진행 중인지는 따로 확인한다).
+ */
+export function isMissionOpen(deliveredAt: Date, now: Date, allowLate: boolean): boolean {
+  return allowLate || kstDayKey(deliveredAt) === kstDayKey(now);
 }
 
 const missionExpired = () => new DomainError("MISSION_EXPIRED", "도착한 날이 지나서 할 수 없어요.");
@@ -105,12 +108,13 @@ export async function deliverDueMissions(
       .values(rows)
       .onConflictDoNothing()
       .returning({ participantId: missionDeliveries.participantId, slotIndex: missionDeliveries.slotIndex });
-    // 첫 미션은 시작 알림과 겹치고, 종료 뒤나 도착한 날이 지나 늦게 배달된 미션은 할 수 없으니 알리지 않는다.
+    // 첫 미션은 시작 알림과 겹치고, 종료 뒤나 (지난 미션을 잠갔을 때) 도착한 날이 지나 늦게 배달된 미션은
+    // 할 수 없으니 알리지 않는다.
     if (now.getTime() >= event.endsAt.getTime()) return;
     await enqueue(
       tx,
       event.id,
-      inserted.filter((r) => r.slotIndex > 0 && isMissionOpen(times[r.slotIndex], now)).map((r) => r.participantId),
+      inserted.filter((r) => r.slotIndex > 0 && isMissionOpen(times[r.slotIndex], now, event.allowLateMissions)).map((r) => r.participantId),
       "mission",
     );
   });
@@ -132,7 +136,7 @@ async function loadMyDelivery(db: Db, participantId: string, deliveryId: string,
   if (event.status !== "active") {
     throw new DomainError("NOT_ACTIVE", "진행 중일 때만 할 수 있어요.");
   }
-  return delivery;
+  return { delivery, event };
 }
 
 /** 받은 안 중 하나를 고른다. 완료하기 전에는 다른 안으로 바꿀 수 있다. */
@@ -143,11 +147,11 @@ export async function chooseMission(
   body: string,
   now: Date,
 ): Promise<void> {
-  const delivery = await loadMyDelivery(db, participantId, deliveryId, now);
+  const { delivery, event } = await loadMyDelivery(db, participantId, deliveryId, now);
   if (delivery.completedAt !== null) {
     throw new DomainError("ALREADY_COMPLETED", "완료한 미션은 바꿀 수 없어요.");
   }
-  if (!isMissionOpen(delivery.deliveredAt, now)) throw missionExpired();
+  if (!isMissionOpen(delivery.deliveredAt, now, event.allowLateMissions)) throw missionExpired();
   if (!delivery.options?.includes(body)) {
     throw new DomainError("NOT_AN_OPTION", "받은 미션 중에서 골라 주세요.");
   }
@@ -167,10 +171,10 @@ export async function completeMission(
   deliveryId: string,
   now: Date,
 ): Promise<void> {
-  const delivery = await loadMyDelivery(db, participantId, deliveryId, now);
+  const { delivery, event } = await loadMyDelivery(db, participantId, deliveryId, now);
   // 이미 완료한 것은 다시 불러도 처음 시각을 유지한다.
   if (delivery.completedAt !== null) return;
-  if (!isMissionOpen(delivery.deliveredAt, now)) throw missionExpired();
+  if (!isMissionOpen(delivery.deliveredAt, now, event.allowLateMissions)) throw missionExpired();
   if (delivery.body === null) {
     throw new DomainError("NOT_CHOSEN", "할 미션을 먼저 골라 주세요.");
   }
