@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { RECORD_DAILY_CAP } from "@/domain/constants";
-import { SCORE_RULES } from "@/domain/scoring";
+import { scoreRules } from "@/domain/scoring";
 import { getRanking } from "@/domain/views";
 import { getViewer } from "@/lib/viewer";
 import { Avatar, Card, Screen } from "../../../_components/ui";
@@ -19,6 +19,7 @@ export default async function RankPage({ params }: PageProps<"/e/[code]/rank">) 
   if (!me || event.status === "preparing") redirect(`/e/${event.code}`);
 
   const { entries, stats } = await getRanking(getDb(), event.id, me.id);
+  const rules = scoreRules(event.rulesVersion);
   const max = Math.max(1, ...entries.map((e) => e.points));
   const { missionsDelivered, missionsCompleted, recordCount } = stats;
 
@@ -65,7 +66,7 @@ export default async function RankPage({ params }: PageProps<"/e/[code]/rank">) 
         <div className="flex flex-col gap-1.5">
           <p className="text-sm font-semibold text-ink">지금 쌓이는 점수</p>
           <ul className="flex flex-col gap-1 text-sm text-ink-soft">
-            {SCORE_RULES.filter((r) => !r.final).map((r) => (
+            {rules.filter((r) => !r.final).map((r) => (
               <li key={r.key} className="flex justify-between gap-3">
                 <span>
                   {r.label}
@@ -79,15 +80,20 @@ export default async function RankPage({ params }: PageProps<"/e/[code]/rank">) 
         <div className="flex flex-col gap-1.5">
           <p className="text-sm font-semibold text-ink">발표 때 더해지는 점수</p>
           <ul className="flex flex-col gap-1 text-sm text-ink-soft">
-            {SCORE_RULES.filter((r) => r.final).map((r) => (
+            {rules.filter((r) => r.final).map((r) => (
               <li key={r.key} className="flex justify-between gap-3">
                 <span>{r.label}</span>
                 <span className="shrink-0 font-semibold text-ink">
-                  {r.key === "guess" ? `${r.each}점` : r.key === "secretDeed" ? `하루에 ${r.each}점` : `한 개에 ${r.each}점`}
+                  {r.key === "guess" ? `${r.each}점` : r.key === "secretDeed" || r.key === "extraDeed" ? `하루에 ${r.each}점` : `한 개에 ${r.each}점`}
                 </span>
               </li>
             ))}
           </ul>
+          {event.rulesVersion !== 1 && (
+            <p className="text-xs leading-relaxed text-ink-soft">
+              알아챈 기록, 알아봐 준 기록, 마니또 확인 참여는 기록을 쓴 날 기준으로 각각 하루 {RECORD_DAILY_CAP}개까지예요. 메모는 두 종류를 합쳐 하루 최대 10점이에요.
+            </p>
+          )}
           <p className="text-xs leading-relaxed text-ink-soft">
             누가 누구의 마니또인지 드러나지 않도록, 이 점수들은 발표가 끝난 뒤 결과 화면에서 사람별로 공개돼요.
           </p>

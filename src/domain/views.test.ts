@@ -187,8 +187,15 @@ test("A의 내 임무: 대상은 B, B의 글만, A의 미션만, A의 몰래 한
 
 test("B의 내 임무에는 A가 쓴 몰래 한 일이 없다", async () => {
   const { event, members } = await setup();
-  const { a, b } = await cast(members);
+  const { a, b, c } = await cast(members);
   await addSecretDeed(db, a.id, "A의 몰래", during);
+  await addSecretDeed(db, a.id, "A의 몰래 다른 사람", during, c.id);
+  const mine = (await getDuty(db, event.id, a.id, during))!;
+  expect(mine.deedTargets.map((m) => m.id).sort()).toEqual(members.filter((m) => m.id !== a.id).map((m) => m.id).sort());
+  expect(mine.secretDeeds.find((d) => !d.assigned)?.receiverId).toBe(c.id);
+  expect(JSON.stringify(await getDuty(db, event.id, c.id, during))).not.toContain("A의 몰래");
+  expect(JSON.stringify(await getFeed(db, event.id, c.id))).not.toContain("A의 몰래");
+  expect(JSON.stringify(await getRanking(db, event.id, c.id))).not.toContain("extraDeed");
   const duty = (await getDuty(db, event.id, b.id, during))!;
   expect(duty.secretDeeds).toEqual([]);
   expect(JSON.stringify(duty)).not.toContain("A의 몰래");

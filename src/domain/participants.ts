@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { assignments, events, participants, records, secretDeeds, verdicts, type Participant } from "@/db/schema";
+import { assignments, events, participants, records, verdicts, type Participant } from "@/db/schema";
 import {
   MIN_ACTIVE_PARTICIPANTS,
   NAME_MAX,
@@ -298,11 +298,9 @@ export async function removeParticipant(
     }
     const [incoming] = await tx.select().from(assignments).where(eq(assignments.receiverId, targetId));
     const [outgoing] = await tx.select().from(assignments).where(eq(assignments.giverId, targetId));
-    // 나가는 사람과 그 사람이 쓴 기록·반응·댓글·미션, 앞뒤 배정이 함께 지워진다(ON DELETE CASCADE).
+    // 나가는 사람의 기록·반응·댓글·미션, 주거나 받은 메모, 앞뒤 배정만 함께 지워진다(ON DELETE CASCADE).
     await tx.delete(participants).where(eq(participants.id, targetId));
     if (!incoming || !outgoing) return;
-    // 마니또가 나간 사람을 두고 적어 둔 몰래 한 일 메모는 새 대상의 것이 아니므로 지운다.
-    await tx.delete(secretDeeds).where(eq(secretDeeds.giverId, incoming.giverId));
     // 새 대상의 기록에 달린 답은 나간 사람이 한 것이다. 지워서 새 마니또가 처음부터 답하게 한다.
     const inherited = await tx
       .select({ id: records.id })

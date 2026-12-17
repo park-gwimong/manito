@@ -70,7 +70,8 @@ export default async function DutyPage({ params }: PageProps<"/e/[code]/duty">) 
 
           <section className="flex flex-col gap-3">
             <SectionTitle>몰래 한 일</SectionTitle>
-            <SecretDeeds code={event.code} deeds={duty.secretDeeds} readOnly={!active} />
+            <SecretDeeds key={duty.target.id} code={event.code} target={duty.target} targets={duty.deedTargets}
+              deeds={duty.secretDeeds} readOnly={!active} />
           </section>
 
           {active && <PushToggle code={event.code} publicKey={pushPublicKey()} />}

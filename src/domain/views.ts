@@ -52,7 +52,8 @@ export type Duty = {
     expired: boolean;
   }[];
   targetRecords: FeedItem[];
-  secretDeeds: { id: string; body: string; createdAt: Date }[];
+  deedTargets: { id: string; name: string }[];
+  secretDeeds: { id: string; receiverId: string; assigned: boolean; body: string; createdAt: Date }[];
 };
 
 export type Ranking = {
@@ -223,22 +224,25 @@ export async function getDutyBadge(db: Db, eventId: string, viewerId: string, no
 
 export async function getDuty(db: Db, eventId: string, viewerId: string, now: Date): Promise<Duty | null> {
   const target = await getTargetOf(db, viewerId);
-  if (!target) return null;
+  if (!target || target.eventId !== eventId) return null;
   const event = await loadEvent(db, eventId);
 
-  const [missionRows, deedRows, targetRecords, reassignedRows] = await Promise.all([
+  const [missionRows, deedRows, targetRecords, reassignedRows, members] = await Promise.all([
     db
       .select()
       .from(missionDeliveries)
       .where(and(eq(missionDeliveries.eventId, eventId), eq(missionDeliveries.participantId, viewerId)))
       .orderBy(missionDeliveries.deliveredAt, missionDeliveries.slotIndex),
     db
-      .select({ id: secretDeeds.id, body: secretDeeds.body, createdAt: secretDeeds.createdAt })
+      .select({ id: secretDeeds.id, receiverId: secretDeeds.receiverId, assigned: secretDeeds.assigned,
+        body: secretDeeds.body, createdAt: secretDeeds.createdAt })
       .from(secretDeeds)
       .where(and(eq(secretDeeds.eventId, eventId), eq(secretDeeds.giverId, viewerId)))
       .orderBy(desc(secretDeeds.createdAt), desc(secretDeeds.id)),
     buildFeed(db, event, viewerId, target.id, target.id),
     db.select({ reassignedAt: assignments.reassignedAt }).from(assignments).where(eq(assignments.giverId, viewerId)),
+    db.select({ id: participants.id, name: participants.name }).from(participants)
+      .where(eq(participants.eventId, eventId)).orderBy(participants.name),
   ]);
 
   return {
@@ -253,6 +257,7 @@ export async function getDuty(db: Db, eventId: string, viewerId: string, now: Da
       expired: m.completedAt === null && !isMissionOpen(m.deliveredAt, now, event.allowLateMissions),
     })),
     targetRecords,
+    deedTargets: members.filter((m) => m.id !== viewerId),
     secretDeeds: deedRows,
   };
 }

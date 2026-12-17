@@ -144,6 +144,8 @@ test("진행 중 내보내기: 마니또가 나간 사람의 대상을 이어받
   const nextTarget = (await getTargetOf(db, leaving.id))!;
   await createRecord(db, leaving.id, "나갈 사람의 기록", hours(30));
   await addSecretDeed(db, giverId, "나갈 사람에게 한 일", hours(30));
+  await addSecretDeed(db, giverId, "재배정 전에 한 일", hours(31), nextTarget.id);
+  await addSecretDeed(db, nextTarget.id, "나갈 사람을 위한 추가 선행", hours(32), leaving.id);
   // 나갈 사람이 자기 대상의 기록에 남긴 답은, 대상을 이어받는 사람의 답이 아니다.
   const inherited = await createRecord(db, nextTarget.id, "이어받을 대상의 기록", hours(30));
   await setVerdict(db, leaving.id, inherited.id, true, hours(31));
@@ -158,7 +160,12 @@ test("진행 중 내보내기: 마니또가 나간 사람의 대상을 이어받
   // 나간 사람의 기록과, 그 사람을 두고 적은 메모는 사라진다.
   expect((await db.select().from(records).where(eq(records.eventId, event.id))).map((r) => r.id)).toEqual([inherited.id]);
   expect((await getDuty(db, event.id, giverId, now))!.targetRecords[0].judge).toEqual({ myVerdict: null });
-  expect(await db.select().from(secretDeeds).where(eq(secretDeeds.giverId, giverId))).toHaveLength(0);
+  expect(await db.select().from(secretDeeds).where(eq(secretDeeds.eventId, event.id))).toMatchObject([
+    { giverId, receiverId: nextTarget.id, assigned: false, body: "재배정 전에 한 일" },
+  ]);
+  await expect(addSecretDeed(db, giverId, "삭제됨", hours(41), leaving.id)).rejects.toMatchObject({ code: "INVALID_RECEIVER" });
+  await addSecretDeed(db, giverId, "새 배정", hours(42), nextTarget.id);
+  expect((await getDuty(db, event.id, giverId, hours(43)))?.secretDeeds.map((d) => d.assigned)).toEqual([true, false]);
   // 대상이 바뀐 사람에게만 알린다.
   expect(await pendingOf()).toMatchObject([{ participantId: giverId, kind: "reassigned" }]);
   expect((await getDuty(db, event.id, giverId, now))!.reassigned).toBe(true);

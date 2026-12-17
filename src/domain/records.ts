@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { comments, participants, reactions, records, secretDeeds, verdicts, type Participant } from "@/db/schema";
+import { assignments, comments, events, participants, reactions, records, secretDeeds, verdicts, type Participant } from "@/db/schema";
 import { BODY_MAX, COMMENT_MAX, REACTION_EMOJIS } from "./constants";
 import { DomainError } from "./errors";
 import { advanceEvent, getGiverIdOf } from "./lifecycle";
@@ -171,14 +171,26 @@ export async function addSecretDeed(
   giverId: string,
   body: string,
   now: Date,
+  receiverId?: string,
 ): Promise<{ id: string }> {
-  const giver = await requireActive(db, giverId, now);
+  const { eventId } = await requireActive(db, giverId, now);
   const text = validateBody(body);
-  const [row] = await db
-    .insert(secretDeeds)
-    .values({ eventId: giver.eventId, giverId, body: text, createdAt: now })
-    .returning({ id: secretDeeds.id });
-  return row;
+  return db.transaction(async (tx) => {
+    // 마감·내보내기와 순서를 정하고, 작성 당시의 배정 여부는 서버가 판별한다.
+    const [event] = await tx.select({ status: events.status }).from(events).where(eq(events.id, eventId)).for("share");
+    if (event?.status !== "active") throw new DomainError("NOT_ACTIVE", "진행 중일 때만 할 수 있어요.");
+    const [assignment] = await tx.select().from(assignments)
+      .where(and(eq(assignments.eventId, eventId), eq(assignments.giverId, giverId)));
+    const target = receiverId === undefined ? assignment?.receiverId : receiverId;
+    const members = await tx.select({ id: participants.id }).from(participants).where(eq(participants.eventId, eventId));
+    if (!assignment || !target || target === giverId || !members.some((m) => m.id === target)) {
+      throw new DomainError("INVALID_RECEIVER", "챙긴 사람을 다시 골라 주세요.");
+    }
+    const [row] = await tx.insert(secretDeeds)
+      .values({ eventId, giverId, receiverId: target, assigned: target === assignment.receiverId, body: text, createdAt: now })
+      .returning({ id: secretDeeds.id });
+    return row;
+  });
 }
 
 export async function deleteSecretDeed(

@@ -65,14 +65,14 @@ describe("진행 화면 Server Action", () => {
     await toggleReactionAction("ABCD", "r1", "👍");
     await setVerdictAction("ABCD", "r1", true);
     await completeMissionAction("ABCD", "d1");
-    await addSecretDeedAction("ABCD", "커피");
+    await addSecretDeedAction("ABCD", "커피", "p2");
     await deleteSecretDeedAction("ABCD", "s1");
     expect(records.updateRecord).toHaveBeenCalledWith("DB", "p1", "r1", "새 글", expect.any(Date));
     expect(records.deleteRecord).toHaveBeenCalledWith("DB", "p1", "r1", expect.any(Date));
     expect(records.toggleReaction).toHaveBeenCalledWith("DB", "p1", "r1", "👍", expect.any(Date));
     expect(records.setVerdict).toHaveBeenCalledWith("DB", "p1", "r1", true, expect.any(Date));
     expect(missions.completeMission).toHaveBeenCalledWith("DB", "p1", "d1", expect.any(Date));
-    expect(records.addSecretDeed).toHaveBeenCalledWith("DB", "p1", "커피", expect.any(Date));
+    expect(records.addSecretDeed).toHaveBeenCalledWith("DB", "p1", "커피", expect.any(Date), "p2");
     expect(records.deleteSecretDeed).toHaveBeenCalledWith("DB", "p1", "s1", expect.any(Date));
   });
 

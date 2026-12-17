@@ -113,6 +113,14 @@ export async function seedDemo(db: Db, stage: DemoStage): Promise<{ event: Event
       }
     }
 
+    // 홀수 번째 인덱스의 참가자는 발표 때 실제로 자신을 챙겨 준 다른 사람을 추측한다.
+    for (const [i, m] of members.entries()) {
+      if (i % 2 === 0) continue;
+      const assigned = await getGiverIdOf(db, m.id);
+      const other = members.find((x) => x.id !== m.id && x.id !== assigned)!;
+      await addSecretDeed(db, other.id, DEED_BODIES[i % DEED_BODIES.length], at(schedule.startsAt + (12 + i) * HOUR), m.id);
+    }
+
     for (const [n, rec] of records.entries()) {
       // 다른 사람들의 반응
       const others = members.filter((m) => m.id !== rec.authorId);

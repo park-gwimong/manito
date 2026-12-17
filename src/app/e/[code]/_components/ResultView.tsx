@@ -2,13 +2,12 @@ import type { RevealData } from "@/domain/reveal";
 import { formatTemp } from "@/lib/format";
 import { Card } from "../../../_components/ui";
 import { ScoreLines } from "./ScoreLines";
-import { AWARD_META, resultLabel } from "./slides";
+import { awardText, resultLabel } from "./slides";
 
 /** 발표가 끝난 뒤 모두가 보는 결과. 서버에서 그려지고 상호작용이 없다. 등수 숫자는 쓰지 않는다. */
 export function ResultView({ data, meId }: { data: RevealData; meId: string }) {
   const { summary, chain, scores, awards, missions } = data;
   const max = Math.max(1, ...scores.map((s) => s.score.total));
-  const given = AWARD_META.filter((a) => awards[a.key].length > 0);
 
   return (
     <>
@@ -16,28 +15,42 @@ export function ResultView({ data, meId }: { data: RevealData; meId: string }) {
         <p className="text-sm text-white/80">우리 모임의 최종 온도</p>
         <p className="font-display text-6xl leading-tight text-sun">{formatTemp(summary.temperature)}</p>
         <p className="text-sm text-white/90">
-          기록 {summary.recordCount}개 · 완료한 미션 {summary.missionsCompleted}개
+          기록 {summary.recordCount}개 · 완료한 미션 {summary.missionsCompleted}개 · 몰래 한 일 {summary.deeds}개
         </p>
       </section>
 
       <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-xl">누가 누구의 마니또였을까</h2>
-        <ul className="flex flex-col gap-2">
-          {chain.map((c) => (
-            <li key={c.receiver.id} className="flex flex-wrap items-center gap-x-2 rounded-field bg-paper px-4 py-2">
-              <span className="font-semibold text-berry-deep">{c.giver.name}</span>
-              <span className="text-sm text-ink-soft">→</span>
-              <span className="font-semibold">{c.receiver.name}</span>
-              <span className="sr-only">의 마니또였어요</span>
-            </li>
-          ))}
-        </ul>
+        <h2 className="font-display text-xl">우리들의 마음 지도</h2>
+        <p className="text-sm text-ink-soft">가로로 읽어 보세요. ● 맡은 사람 · ♥ 배정 외에 챙긴 사람</p>
+        <div className="overflow-x-auto" tabIndex={0}>
+          <table className="w-full text-center text-sm">
+            <caption className="sr-only">챙긴 사람별로 받은 사람과 배정 외 인원 수</caption>
+            <thead><tr>
+              <th className="sticky left-0 bg-card p-2 text-left">준 사람 ↓<br />받은 사람 →</th>
+              {data.connections.map(({ giver: p }) => <th key={p.id} className="min-w-14 max-w-28 break-all p-1">{p.name}</th>)}
+              <th className="min-w-14">배정 외</th>
+            </tr></thead>
+            <tbody>{data.connections.map(({ giver, receiver, others }) => (
+              <tr key={giver.id} className="border-t border-line" aria-current={giver.id === meId ? "true" : undefined}>
+                <th scope="row" className="sticky left-0 min-w-24 max-w-32 break-all bg-card p-2 text-left">{giver.name}</th>
+                {data.connections.map(({ giver: p }) => (
+                  <td key={p.id} className="text-base">
+                    {giver.id === p.id && "—"}
+                    {p.id === receiver.id && <span aria-label="맡은 사람">●</span>}
+                    {others.some((m) => m.id === p.id) && <span className="text-berry-deep" aria-label="배정 외 선행">♥</span>}
+                  </td>
+                ))}
+                <td>{others.length}명</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       </Card>
 
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-xl">사람별 이야기</h2>
         {chain.map((c) => (
-          <Card key={c.receiver.id} className="flex flex-col gap-3">
+          <Card key={c.receiver.id} className="flex flex-col gap-3 [overflow-wrap:anywhere]">
             <h3 className="font-display text-lg">
               {c.receiver.name}의 마니또는 <span className="text-berry">{c.giver.name}</span>
             </h3>
@@ -61,13 +74,13 @@ export function ResultView({ data, meId }: { data: RevealData; meId: string }) {
                           r.result === true
                             ? "bg-berry text-white"
                             : r.result === false
-                              ? "bg-danger-tint text-danger"
+                            ? "bg-sun-tint text-sun-ink"
                               : "bg-paper-deep text-ink-soft"
                         }`}
                       >
                         {resultLabel(r.result)}
                       </span>
-                      <span className="leading-relaxed">{r.body}</span>
+                      <span className="min-w-0 whitespace-pre-wrap leading-relaxed">{r.body}</span>
                     </li>
                   ))}
                 </ul>
@@ -85,22 +98,32 @@ export function ResultView({ data, meId }: { data: RevealData; meId: string }) {
                 </ul>
               </div>
             )}
+            {c.extraDeeds.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-field bg-sun-tint p-3 text-sm text-sun-ink">
+                <p className="font-semibold">{c.extraDeeds.some((d) => d.guessed) ? "추측한 사람도 챙겨 줬어요!" : "배정 외에도 챙겨 줬어요"}</p>
+                {c.extraDeeds.map((d, i) => (
+                  <p key={i} className="whitespace-pre-wrap"><strong>{d.giver.name}{d.guessed && " (추측한 사람)"}</strong> · {d.body}</p>
+                ))}
+              </div>
+            )}
           </Card>
         ))}
       </section>
 
-      {given.length > 0 && (
+      {awards.length > 0 && (
         <Card className="flex flex-col gap-3">
           <h2 className="font-display text-xl">시상</h2>
           <dl className="flex flex-col gap-3">
-            {given.map((a) => (
-              <div key={a.key}>
-                <dt className="text-sm text-ink-soft">
-                  <span className="font-display text-base text-berry">{a.title}</span> · {a.desc}
-                </dt>
-                <dd className="font-display text-lg">{awards[a.key].join(", ")}</dd>
-              </div>
-            ))}
+            {awards.map((a) => {
+              const { title, desc, value } = awardText(a);
+              return (
+                <div key={a.key} className="[overflow-wrap:anywhere]">
+                  <dt className="text-sm text-ink-soft"><span className="font-display text-base text-berry">{title}</span> · {desc}</dt>
+                  <dd className="font-display text-lg">{a.winner} · {value}</dd>
+                  {a.recipients && <dd className="text-sm text-ink-soft">{a.recipients.join(", ")}</dd>}
+                </div>
+              );
+            })}
           </dl>
         </Card>
       )}
