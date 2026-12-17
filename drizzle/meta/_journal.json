@@ -64,6 +64,13 @@
       "when": 1797296165293,
       "tag": "0008_chief_ricochet",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797473682640,
+      "tag": "0009_everyone_manito",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   assignments,
@@ -11,37 +11,42 @@ import {
   secretDeeds,
   verdicts,
 } from "@/db/schema";
-import { decideAwards, type AwardStats } from "./awards";
+import { decideAwards, type AwardKey, type AwardStats } from "./awards";
 import { DomainError } from "./errors";
 import { advanceEvent } from "./lifecycle";
 import { enqueue } from "./notifications";
-import { finalScores, temperature, type FinalScore } from "./scoring";
+import { finalScores, kstDayKey, temperature, type FinalScore } from "./scoring";
+
+type Person = { id: string; name: string };
+export type Connection = { giver: Person; receiver: Person; others: Person[] };
+export type Award = { key: AwardKey; winner: string; count: number; delivered?: number; recipients?: string[]; deedCount?: number };
 
 export type RevealData = {
-  summary: { temperature: number; recordCount: number; missionsCompleted: number };
+  summary: {
+    temperature: number; recordCount: number; missionsCompleted: number; days: number;
+    people: number; deeds: number; extraDeeds: number;
+  };
   /**
    * 한 사람씩 공개하는 순서. 배정 고리를 따라간다(A의 마니또가 B면 다음은 B의 마니또).
    * 점수와 무관하다. 선물을 나누는 모임은 공개되는 순서대로 고르면 된다.
    */
   chain: {
-    receiver: { id: string; name: string };
-    giver: { id: string; name: string };
+    receiver: Person;
+    giver: Person;
     records: { body: string; createdAt: Date; result: boolean | null }[];
     unnoticedDeeds: { body: string; createdAt: Date }[];
+    extraDeeds: { giver: Person; body: string; createdAt: Date; guessed: boolean }[];
     guess: { name: string; correct: boolean } | null;
   }[];
+  connections: Connection[];
   scores: { id: string; name: string; score: FinalScore }[];
   /**
    * 이 이벤트의 미션 목록 전체. 진행 중에는 참가자가 자기에게 온 미션만 보므로, 목록은 여기서 처음 공개된다.
    * 해낸 사람만 싣는다. 받고도 못 한 사람은 드러내지 않는다. 해낸 사람이 많은 순.
    */
   missions: { body: string; completedBy: string[] }[];
-  /** 부문마다 수상자는 한 명(해당자가 없으면 빈 배열). 동점을 가리는 순서는 `awards.ts`에 있다. */
-  awards: {
-    nunchi: string[];
-    heotdari: string[];
-    mission: string[];
-  };
+  /** 수상자가 있는 부문만 시상 순서로. */
+  awards: Award[];
 };
 
 async function loadParticipant(db: Db, participantId: string) {
@@ -151,6 +156,7 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
     .where(eq(participants.eventId, eventId))
     .orderBy(asc(participants.createdAt), asc(participants.id));
   const nameOf = new Map(members.map((m) => [m.id, m.name]));
+  const person = (id: string): Person => ({ id, name: nameOf.get(id)! });
 
   const [assignmentRows, recordRows, deedRows, guessRows, deliveryRows, templateRows, scoreMap, temp] = await Promise.all([
     db.select().from(assignments).where(eq(assignments.eventId, eventId)),
@@ -171,7 +177,7 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
       .from(secretDeeds)
       .where(eq(secretDeeds.eventId, eventId))
       .orderBy(asc(secretDeeds.createdAt), asc(secretDeeds.id)),
-    db.select().from(guesses),
+    db.select().from(guesses).where(inArray(guesses.participantId, members.map((m) => m.id))),
     db
       .select({
         participantId: missionDeliveries.participantId,
@@ -191,7 +197,8 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
 
   const missionRows = deliveryRows.filter((d) => d.completedAt !== null);
   const giverOf = new Map(assignmentRows.map((a) => [a.receiverId, a.giverId]));
-  const guessOf = new Map(guessRows.filter((g) => nameOf.has(g.participantId)).map((g) => [g.participantId, g.guessedId]));
+  const guessOf = new Map(guessRows.map((g) => [g.participantId, g.guessedId]));
+  const extras = deedRows.filter((d) => !d.assigned);
 
   const chain: RevealData["chain"] = [];
   const seen = new Set<string>();
@@ -202,14 +209,18 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
     if (!giverId) break;
     const guessedId = guessOf.get(receiverId);
     chain.push({
-      receiver: { id: receiverId, name: nameOf.get(receiverId)! },
-      giver: { id: giverId, name: nameOf.get(giverId)! },
+      receiver: person(receiverId),
+      giver: person(giverId),
       records: recordRows
         .filter((r) => r.authorId === receiverId)
         .map((r) => ({ body: r.body, createdAt: r.createdAt, result: r.isMine })),
       unnoticedDeeds: deedRows
-        .filter((d) => d.giverId === giverId)
+        .filter((d) => d.receiverId === receiverId && d.assigned && d.giverId === giverId)
         .map((d) => ({ body: d.body, createdAt: d.createdAt })),
+      extraDeeds: extras.filter((d) => d.receiverId === receiverId).map((d) => ({
+        giver: person(d.giverId), body: d.body, createdAt: d.createdAt,
+        guessed: guessedId !== giverId && guessedId === d.giverId,
+      })),
       guess:
         guessedId === undefined
           ? null
@@ -224,15 +235,29 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
 
   // 시상에 쓰는 사람별 집계. 참가한 순서대로 넘긴다.
   const lastTime = (dates: Date[]) => (dates.length > 0 ? Math.max(...dates.map((d) => d.getTime())) : null);
+  // 시간순 메모 중 수신자별 첫 메모만 남긴다. 반복해서 챙겨도 도달 시각은 바뀌지 않는다.
+  const firstByGiver = new Map<string, Map<string, Date>>();
+  for (const d of extras) {
+    const first = firstByGiver.get(d.giverId) ?? new Map<string, Date>();
+    if (!first.has(d.receiverId)) first.set(d.receiverId, d.createdAt);
+    firstByGiver.set(d.giverId, first);
+  }
+  const othersOf = (id: string) => Array.from(firstByGiver.get(id)?.keys() ?? [], person);
+  const connections = chain.map(({ giver, receiver }) => ({ giver, receiver, others: othersOf(giver.id) }));
   const awardStats: AwardStats[] = members.map((m) => {
     const mine = recordRows.filter((r) => r.authorId === m.id);
     const hits = mine.filter((r) => r.isMine === true);
     const misses = mine.filter((r) => r.isMine === false);
     const delivered = deliveryRows.filter((d) => d.participantId === m.id);
     const done = delivered.filter((d) => d.completedAt !== null);
+    const first = firstByGiver.get(m.id);
     return {
       id: m.id,
       hits: hits.length,
+      hitDays: new Set(hits.map((r) => kstDayKey(r.createdAt))).size,
+      others: first?.size ?? 0,
+      otherDays: new Set(extras.filter((d) => d.giverId === m.id).map((d) => kstDayKey(d.createdAt))).size,
+      lastNewTargetAt: first ? lastTime([...first.values()]) : null,
       lastHitAt: lastTime(hits.map((r) => r.createdAt)),
       misses: misses.length,
       lastMissAt: lastTime(misses.map((r) => r.createdAt)),
@@ -242,8 +267,22 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
       lastMissionAt: lastTime(done.map((d) => d.completedAt!)),
     };
   });
-  const winners = decideAwards(awardStats);
-  const winnerName = (id: string | null) => (id ? [nameOf.get(id)!] : []);
+  const winners = decideAwards(awardStats, event.rulesVersion);
+  const awards: Award[] = [];
+  for (const key of Object.keys(winners) as AwardKey[]) {
+    const id = winners[key];
+    if (!id) continue;
+    const stats = awardStats.find((s) => s.id === id)!;
+    const winner = nameOf.get(id)!;
+    if (key === "everyone") {
+      awards.push({ key, winner, count: stats.others, recipients: othersOf(id).map((p) => p.name),
+        deedCount: extras.filter((d) => d.giverId === id).length });
+    } else if (key === "mission") {
+      awards.push({ key, winner, count: stats.missionsDone, delivered: stats.missionsDelivered });
+    } else {
+      awards.push({ key, winner, count: key === "nunchi" ? stats.hits : stats.misses });
+    }
+  }
 
   // 미션은 본문으로 묶는다(배달된 미션은 목록의 본문을 복사해 둔 것이다).
   const doneBy = new Map<string, string[]>();
@@ -257,14 +296,15 @@ export async function getRevealData(db: Db, eventId: string, viewerId: string): 
     .sort((a, b) => b.completedBy.length - a.completedBy.length);
 
   return {
-    summary: { temperature: temp, recordCount: recordRows.length, missionsCompleted: missionRows.length },
+    summary: {
+      temperature: temp, recordCount: recordRows.length, missionsCompleted: missionRows.length,
+      days: Math.max(1, Math.ceil((event.endsAt.getTime() - event.startsAt.getTime()) / 86_400_000)),
+      people: members.length, deeds: deedRows.length, extraDeeds: extras.length,
+    },
     chain,
+    connections,
     scores,
     missions,
-    awards: {
-      nunchi: winnerName(winners.nunchi),
-      heotdari: winnerName(winners.heotdari),
-      mission: winnerName(winners.mission),
-    },
+    awards,
   };
 }

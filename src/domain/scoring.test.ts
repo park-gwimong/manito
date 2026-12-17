@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { Db } from "@/db/client";
 import { createTestDb } from "@/db/test-db";
-import { guesses, missionDeliveries, type Participant } from "@/db/schema";
+import { events, guesses, missionDeliveries, type Participant } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createEvent } from "./events";
 import { joinEvent } from "./participants";
@@ -74,7 +74,7 @@ test("KST 자정 전후 기록은 서로 다른 날로 센다", async () => {
   expect((await livePoints(db, event.id)).get(a)).toBe(60);
 });
 
-test("미션 2개 완료하면 +20", async () => {
+test("미션 2개 완료하면 +30", async () => {
   const { event, members } = await setup();
   await advanceEvent(db, event.id, days(5));
   const mine = (
@@ -84,7 +84,7 @@ test("미션 2개 완료하면 +20", async () => {
   await completeMission(db, members[1].id, mine[0].id, mine[0].deliveredAt);
   await completeMission(db, members[1].id, mine[1].id, mine[1].deliveredAt);
   const points = await livePoints(db, event.id);
-  expect(points.get(members[1].id)).toBe(20);
+  expect(points.get(members[1].id)).toBe(30);
   expect(points.get(members[0].id)).toBe(0);
 });
 
@@ -107,7 +107,7 @@ test("점수 인정된 기록을 지우면 그날 4번째 기록이 점수를 �
   expect((await livePoints(db, event.id)).get(a)).toBe(30);
 });
 
-test("finalScores: 적중 2건, 인정 2건, 판정 3건, 몰래 한 일 1건, 추측 정답 → 각 40/40/15/5/50, total은 live와의 합", async () => {
+test("finalScores: 적중 2건, 인정 2건, 판정 3건, 몰래 한 일 1건, 추측 정답 → 각 40/40/15/5/30, total은 live와의 합", async () => {
   const { event, members } = await setup();
   const a = members[0];
   const giverId = (await getGiverIdOf(db, a.id))!;
@@ -138,8 +138,9 @@ test("finalScores: 적중 2건, 인정 2건, 판정 3건, 몰래 한 일 1건, �
     recognized: 40,
     verdict: 15,
     secretDeed: 5,
-    guess: 50,
-    total: live + 40 + 40 + 15 + 5 + 50,
+    extraDeed: 0,
+    guess: 30,
+    total: live + 40 + 40 + 15 + 5 + 30,
     // 내역은 점수가 붙은 항목만, 합이 total과 같다.
     lines: [
       { key: "record", count: 2, points: 20 },
@@ -147,7 +148,7 @@ test("finalScores: 적중 2건, 인정 2건, 판정 3건, 몰래 한 일 1건, �
       { key: "recognized", count: 2, points: 40 },
       { key: "verdict", count: 3, points: 15 },
       { key: "secretDeed", count: 1, points: 5 },
-      { key: "guess", count: 1, points: 50 },
+      { key: "guess", count: 1, points: 30 },
     ],
   });
   for (const s of scores.values()) expect(s.lines.reduce((sum, l) => sum + l.points, 0)).toBe(s.total);
@@ -169,6 +170,40 @@ test("온도: 5명·10일·미션 5개(목표 125)에 활동 25건이면 49.2", 
   );
   await addSecretDeed(db, members[0].id, "몰래", during);
   expect(await temperature(db, event)).toBe(49.2);
+});
+
+test("판정 보너스는 판단 시각이 아닌 KST 기록일 기준, 각 항목별 3회 한도", async () => {
+  const { event, members: [author] } = await setup();
+  const giver = (await getGiverIdOf(db, author.id))!;
+  const midnight = new Date("2026-11-30T15:00:00Z");
+  for (let i = -5; i <= 0; i++) {
+    const r = await createRecord(db, author.id, "단서", minutes(midnight, i));
+    await setVerdict(db, giver, r.id, i !== -5, days(8));
+  }
+  const scores = await finalScores(db, event.id);
+  expect(scores.get(author.id)).toMatchObject({ live: 40, hit: 80 });
+  expect(scores.get(giver)).toMatchObject({ recognized: 80, verdict: 20 });
+  expect(scores.get(giver)!.lines).toContainEqual({ key: "verdict", count: 4, points: 20, skipped: 2 });
+  await db.insert(guesses).values({ participantId: author.id, guessedId: giver });
+  await db.update(events).set({ rulesVersion: 1 }).where(eq(events.id, event.id));
+  const legacy = await finalScores(db, event.id);
+  expect(legacy.get(author.id)).toMatchObject({ hit: 100, guess: 50 });
+  expect(legacy.get(giver)).toMatchObject({ recognized: 100, verdict: 30 });
+});
+
+test("메모는 두 종류에 각 하루 5점, 온도는 두 종류 합쳐 하루 한 번, 실시간 점수는 그대로", async () => {
+  const { event, members } = await setup();
+  const giver = members[0].id;
+  const target = (await getTargetOf(db, giver))!.id;
+  const others = members.filter((m) => m.id !== giver && m.id !== target);
+  await addSecretDeed(db, giver, "맡은 사람", during, target);
+  const once = await temperature(db, event);
+  for (const m of others) await addSecretDeed(db, giver, "다른 사람", during, m.id);
+  expect(await temperature(db, event)).toBe(once);
+  await addSecretDeed(db, giver, "다음 날", days(3), others[0].id);
+  expect(await temperature(db, event)).toBeGreaterThan(once);
+  expect((await livePoints(db, event.id)).get(giver)).toBe(0);
+  expect((await finalScores(db, event.id)).get(giver)).toMatchObject({ secretDeed: 5, extraDeed: 10, total: 15 });
 });
 
 test("온도는 100을 넘지 않는다", async () => {

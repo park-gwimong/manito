@@ -12,6 +12,10 @@ const Shown = createContext<{ shown: boolean; setShown: (v: boolean) => void }>(
   setShown: () => {},
 });
 
+export function useTargetPrivacy() {
+  return useContext(Shown);
+}
+
 export function TargetPrivacy({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
 

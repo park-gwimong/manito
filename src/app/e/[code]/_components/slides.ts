@@ -1,45 +1,63 @@
-import type { RevealData } from "@/domain/reveal";
+import type { Award, RevealData } from "@/domain/reveal";
+
+type Entry = RevealData["chain"][number];
+type Turn = { turn: number; people: number };
 
 export type Slide =
   | { kind: "summary"; summary: RevealData["summary"] }
-  | { kind: "question"; receiverName: string }
-  | { kind: "answer"; entry: RevealData["chain"][number] }
-  | { kind: "awards"; awards: RevealData["awards"] }
-  | { kind: "podium"; top: { name: string; total: number }[] }
+  | ({ kind: "question"; receiverName: string; guess: string | null; clues: string[]; remaining: number } & Turn)
+  | ({ kind: "answer"; entry: Entry } & Turn)
+  | { kind: "map"; connections: RevealData["connections"] }
+  | { kind: "awards"; awards: Award[] }
+  | { kind: "podium"; scores: RaceRow[]; page: number; pages: number }
   | { kind: "end" };
 
-const PODIUM_SIZE = 3;
+export const SCORE_GROUPS = ["참여", "마음 주고받기", "몰래 한 일", "추측"];
+export type RaceRow = { id: string; name: string; parts: number[] };
 
-/** 상위 3명. 3위와 같은 점수는 모두 포함한다. 순위 숫자는 만들지 않는다. */
-function podium(scores: RevealData["scores"]): { name: string; total: number }[] {
-  const sorted = [...scores].sort((a, b) => b.score.total - a.score.total || a.name.localeCompare(b.name));
-  if (sorted.length <= PODIUM_SIZE) return sorted.map((s) => ({ name: s.name, total: s.score.total }));
-  const cutoff = sorted[PODIUM_SIZE - 1].score.total;
-  return sorted.filter((s) => s.score.total >= cutoff).map((s) => ({ name: s.name, total: s.score.total }));
+/** 합산 단계마다 다시 정렬한다. 마지막 한 자리와 동점인 사람도 모두 공개한다. */
+export function podium(rows: RaceRow[], stage: number) {
+  const sorted = rows.map((row) => ({ ...row, total: row.parts.slice(0, stage).reduce((a, b) => a + b, 0) }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "ko"));
+  return sorted.filter((row) => row.total >= (sorted[2]?.total ?? 0));
 }
 
-/** 순서: summary, (question, answer)×인원수, awards, podium, end */
+export const PODIUM_PAGE_SIZE = 6;
+
 export function buildSlides(data: RevealData): Slide[] {
+  const scores = data.scores.map(({ id, name, score: s }) => ({
+    id, name, parts: [s.live, s.hit + s.recognized + s.verdict, s.secretDeed + s.extraDeed, s.guess],
+  }));
+  const pages = Math.max(1, Math.ceil(podium(scores, SCORE_GROUPS.length).length / PODIUM_PAGE_SIZE));
   return [
     { kind: "summary", summary: data.summary },
-    ...data.chain.flatMap((entry): Slide[] => [
-      { kind: "question", receiverName: entry.receiver.name },
-      { kind: "answer", entry },
-    ]),
+    ...data.chain.flatMap((entry, i): Slide[] => {
+      const turn = { turn: i + 1, people: data.chain.length };
+      return [
+        {
+          kind: "question", ...turn, receiverName: entry.receiver.name, guess: entry.guess?.name ?? null,
+          clues: entry.records.slice(0, 3).map((r) => r.body), remaining: Math.max(0, entry.records.length - 3),
+        },
+        { kind: "answer", ...turn, entry },
+      ];
+    }),
+    { kind: "map", connections: data.connections },
     { kind: "awards", awards: data.awards },
-    { kind: "podium", top: podium(data.scores) },
+    ...Array.from({ length: pages }, (_, page): Slide => ({ kind: "podium", scores, page, pages })),
     { kind: "end" },
   ];
 }
 
-/** 시상 부문. 발표와 결과 화면이 같은 이름·설명을 쓴다. */
-export const AWARD_META: { key: keyof RevealData["awards"]; title: string; desc: string }[] = [
-  { key: "nunchi", title: "눈치왕", desc: "받은 마음을 가장 잘 알아챈 사람" },
-  { key: "heotdari", title: "헛다리왕", desc: "엉뚱한 곳에서 마음을 찾은 사람" },
-  { key: "mission", title: "미션왕", desc: "미션을 가장 많이 해낸 사람" },
-];
+/** 발표와 결과 화면이 같은 수상 근거를 보여 준다. 이전 부문은 이미 마감된 모임 전용이다. */
+export function awardText(a: Award) {
+  switch (a.key) {
+    case "nunchi": return { title: "눈치왕", value: `${a.count}건`, desc: "마니또의 마음을 알아챘어요", icon: "✦" };
+    case "everyone": return { title: "모두의 마니또", value: `${a.count}명`, desc: `배정 외에 ${a.deedCount}번 챙겨 줬어요`, icon: "♥" };
+    case "mission": return { title: "미션왕", value: `${a.count} / ${a.delivered}`, desc: "받은 미션을 해냈어요", icon: "★" };
+    case "heotdari": return { title: "헛다리왕", value: `${a.count}건`, desc: "엉뚱한 곳에서 마음을 찾았어요", icon: "?" };
+  }
+}
 
-/** 기록 하나에 대한 마니또의 판정. null은 판정하지 않은 기록. */
 export function resultLabel(result: boolean | null): string {
-  return result === true ? "맞음" : result === false ? "아님" : "미확인";
+  return result === true ? "✓ 마니또가 한 일" : result === false ? "? 마니또는 아니에요" : "미확인";
 }

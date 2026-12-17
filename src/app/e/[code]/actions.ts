@@ -146,10 +146,10 @@ export async function chooseMissionAction(code: string, deliveryId: string, body
   });
 }
 
-export async function addSecretDeedAction(code: string, body: string): Promise<ActionResult> {
+export async function addSecretDeedAction(code: string, body: string, receiverId: string): Promise<ActionResult> {
   return act(async () => {
     const { me } = await requireMe(str(code));
-    await addSecretDeed(getDb(), me.id, str(body), new Date());
+    await addSecretDeed(getDb(), me.id, str(body), new Date(), str(receiverId));
   });
 }
 

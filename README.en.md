@@ -15,11 +15,11 @@ A self-hosted web app for running a *manito* (Secret Santa–style) game with a 
 - **Secret assignment** — At the start time, the server links everyone into a single random cycle (A→B→C→…→A). Each person sees only their own target; not even the organizer can see the assignments.
 - **Records by recipients** — Recipients post notes like "Someone left coffee on my desk." Posts appear in everyone's feed and can get emoji reactions and anonymous comments (names are revealed after the presentation).
 - **Secret confirmation** — Only the poster's manito sees a private "That was me / Not me" button. The answer stays hidden from everyone, including the poster, until the reveal.
-- **Secret deeds** — A manito can keep private notes of kind things their target didn't notice; they are revealed at the end.
+- **Secret deeds** — Privately log a kindness for your assigned person or another participant. Each category earns five points per day. The stories are revealed by recipient at the end.
 - **Automatic missions** — 60 built-in missions, delivered at a set time on the weekdays the organizer picks, and doable only on the day they arrive (the organizer can unlock past missions in settings). In daily mode each person picks one of three. The organizer can edit the list before the start.
 - **Points and group temperature** — Live numbers that only move with activity unrelated to the assignments, so they never give away who is whose manito.
 - **Notifications** — Web Push for missions, new records, comments, closing and the presentation (when VAPID keys are set). Notification text never includes names.
-- **Reveal and awards** — After closing, everyone guesses their manito; the organizer then reveals the results one by one on a big screen and hands out three awards.
+- **Reveal and awards** — The big-screen reveal pairs guesses with stories, maps the connections, and shows how the scores add up. The three awards recognize noticing your manito's actions, caring for the most people beyond your assignment, and completing missions.
 - **Demo mode** — With `DEMO_MODE=1`, anyone can try sample events without touching real ones.
 
 There is no sign-up: people join through an invite link with a name and a 4-digit PIN. The UI is designed for phones (the presentation screen is designed for large screens).

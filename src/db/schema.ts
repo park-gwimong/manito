@@ -32,6 +32,8 @@ export const events = pgTable("events", {
   missionDays: integer("mission_days").notNull().default(127),
   /** 도착한 날이 지난 미션도 이벤트가 끝날 때까지 고르고 완료할 수 있게 둘지. 기본은 잠금(false). */
   allowLateMissions: boolean("allow_late_missions").notNull().default(false),
+  /** 업데이트 전에 마감된 이벤트는 점수·시상·온도를 당시 규칙(1)으로 계산한다. */
+  rulesVersion: integer("rules_version").notNull().default(2),
   status: text("status", { enum: EVENT_STATUSES }).notNull().default("preparing"),
   startMissedAt: tz("start_missed_at"),
   presentationStartedAt: tz("presentation_started_at"),
@@ -103,6 +105,9 @@ export const secretDeeds = pgTable("secret_deeds", {
   id: uuid("id").primaryKey().defaultRandom(),
   eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
   giverId: uuid("giver_id").notNull().references(() => participants.id, { onDelete: "cascade" }),
+  receiverId: uuid("receiver_id").notNull().references(() => participants.id, { onDelete: "cascade" }),
+  /** 중도 퇴장으로 배정이 바뀌어도 작성 당시의 구분을 유지한다. */
+  assigned: boolean("assigned").notNull(),
   body: text("body").notNull(),
   createdAt: tz("created_at").notNull().defaultNow(),
 });

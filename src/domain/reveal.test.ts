@@ -208,7 +208,7 @@ test("scores는 total 내림차순이고 summary가 채워진다", async () => {
   expect(summary.temperature).toBeGreaterThan(36.5);
 });
 
-test("awards: 부문마다 한 명, 아무도 해당 없으면 빈 배열", async () => {
+test("awards: 부문마다 한 명, 맡은 사람 메모만으로는 모두의 마니또를 받지 않는다", async () => {
   const { event, members } = await setup("active");
   // members[0], members[1]의 기록이 각각 '맞아요'로 판정된다(상은 기록 작성자 기준).
   const giver0 = (await getGiverIdOf(db, members[0].id))!;
@@ -232,13 +232,41 @@ test("awards: 부문마다 한 명, 아무도 해당 없으면 빈 배열", asyn
   expect(missions).toHaveLength(DEFAULT_MISSIONS.length);
   expect(missions[0]).toEqual({ body: delivery.body, completedBy: [members[3].name] });
   expect(missions.slice(1).every((m) => m.completedBy.length === 0)).toBe(true);
-  // members[0]과 members[1]은 적중 수, 적중률, 추측, 시각이 모두 같다. 끝까지 같으면 먼저 참가한 members[0]이 받는다.
+  // members[0]과 members[1]은 적중 수, 날짜, 추측, 시각이 모두 같다. 끝까지 같으면 먼저 참가한 members[0]이 받는다.
   // (동점을 가리는 순서는 awards.test.ts에서 따로 본다.)
-  expect(awards.nunchi).toEqual([members[0].name]);
-  expect(awards.heotdari).toEqual([]);
-  // 몰래 한 일 메모로 받는 상은 없다.
-  expect(Object.keys(awards).sort()).toEqual(["heotdari", "mission", "nunchi"]);
-  expect(awards.mission).toEqual([members[3].name]);
+  expect(awards).toEqual([
+    { key: "nunchi", winner: members[0].name, count: 1 },
+    { key: "mission", winner: members[3].name, count: 1, delivered: 5 },
+  ]);
+});
+
+test("배정 밖 메모는 수신자에게만 묶고 추측 반전, 중복 없는 마음 지도, 최초 달성자와 수상 근거가 일치한다", async () => {
+  const { event, members, organizer } = await setup("active");
+  const [a, b] = members;
+  async function others(giverId: string) {
+    const candidates = await Promise.all(members.map(async (m) => ({ m, assigned: await getGiverIdOf(db, m.id) })));
+    return candidates.filter((c) => c.m.id !== giverId && c.assigned !== giverId).map((c) => c.m);
+  }
+  const [x, y] = await others(a.id);
+  const [z, w] = await others(b.id);
+  await addSecretDeed(db, a.id, "배정 메모", during);
+  const t = (minute: number) => new Date(during.getTime() + minute * 60000);
+  await addSecretDeed(db, a.id, "비밀 커피", t(1), x.id);
+  await addSecretDeed(db, a.id, "메시지", t(2), y.id);
+  await addSecretDeed(db, b.id, "선물", t(3), z.id);
+  await addSecretDeed(db, b.id, "정리", t(4), w.id);
+  await addSecretDeed(db, a.id, "반복", t(5), x.id);
+  await advanceEvent(db, event.id, closedAt);
+  await setGuess(db, x.id, a.id, closedAt);
+  await startPresentation(db, organizer.id, closedAt);
+  const { chain, connections, awards, summary } = await getRevealData(db, event.id, organizer.id);
+  expect(chain.flatMap((c) => c.unnoticedDeeds.map((d) => d.body))).toEqual(["배정 메모"]);
+  const entry = chain.find((c) => c.receiver.id === x.id)!;
+  expect(entry.guess?.correct).toBe(false);
+  expect(entry.extraDeeds.filter((d) => d.guessed).map((d) => d.body)).toEqual(["비밀 커피", "반복"]);
+  expect(connections.find((c) => c.giver.id === a.id)?.others.map((p) => p.id)).toEqual([x.id, y.id]);
+  expect(awards).toEqual([{ key: "everyone", winner: a.name, count: 2, recipients: [x.name, y.name], deedCount: 3 }]);
+  expect(summary).toMatchObject({ deeds: 6, extraDeeds: 5 });
 });
 
 test("countUnguessed는 이 이벤트에서 아직 추측하지 않은 사람 수만 센다", async () => {

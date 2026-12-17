@@ -195,6 +195,20 @@ test("몰래 한 일 추가·삭제, 남의 것 삭제는 NOT_YOURS", async () =
   await expectCode(deleteSecretDeed(db, members[0].id, id, during), "NOT_FOUND");
 });
 
+test("몰래 한 일: 자기 자신, 다른 모임, 잘못된 수신자를 거부하고 새 판정 권한이나 알림을 만들지 않는다", async () => {
+  const { event, members } = await setup();
+  const { third } = await rolesFor(members, members[0]);
+  const other = await setup();
+  for (const id of [third.id, other.members[0].id, "not-an-id", ""]) {
+    await expectCode(addSecretDeed(db, third.id, "메모", during, id), "INVALID_RECEIVER");
+  }
+  await db.delete(notifications).where(eq(notifications.eventId, event.id));
+  await addSecretDeed(db, third.id, "추가 선행", during, members[0].id);
+  expect(await db.select().from(notifications).where(eq(notifications.eventId, event.id))).toEqual([]);
+  const r = await createRecord(db, members[0].id, "받은 마음", during);
+  await expectCode(setVerdict(db, third.id, r.id, true, during), "NOT_FOUND");
+});
+
 test("진행 중이 아니면 반응·판정·몰래 한 일도 NOT_ACTIVE", async () => {
   const { members } = await setup();
   const { id } = await createRecord(db, members[0].id, "기록", during);
